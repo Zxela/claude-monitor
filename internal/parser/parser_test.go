@@ -773,3 +773,20 @@ func TestParseLine_SessionMetadata(t *testing.T) {
 		}
 	}
 }
+
+func TestParseLine_KeylessLineGetsStableUUID(t *testing.T) {
+	a := []byte(`{"type":"custom-title","customTitle":"one"}`)
+	b := []byte(`{"type":"custom-title","customTitle":"two"}`)
+	ea, err := ParseLine(a)
+	if err != nil {
+		t.Fatal(err)
+	}
+	eaAgain, _ := ParseLine(a)
+	eb, _ := ParseLine(b)
+	if ea.UUID == "" || ea.UUID != eaAgain.UUID {
+		t.Errorf("UUID %q not stable across re-reads (%q)", ea.UUID, eaAgain.UUID)
+	}
+	if ea.UUID == eb.UUID {
+		t.Errorf("distinct keyless lines share UUID %q", ea.UUID)
+	}
+}

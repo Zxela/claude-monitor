@@ -67,3 +67,10 @@ _Avoid_: Entry, log line
 **Message**:
 An Event that is a conversation turn from the user or the assistant.
 _Avoid_: Using "message" for hooks, progress or metadata Events
+
+**Row key**:
+The identity an Event is stored under within its Session: its Message ID, else its uuid, else a hash of the line. Transcript lines that share a Row key are one Event.
+_Avoid_: Dedup key
+
+**Merge policy**:
+How one Event combines the lines that share its Row key: an error on any line makes it an error, usage comes from the last line that has any, tool fields from the last line that names one, and everything else from the last line.
