@@ -16,6 +16,7 @@ type MessageCosts struct {
 	OutputTokens        int64
 	CacheReadTokens     int64
 	CacheCreationTokens int64
+	At                  time.Time // the Message's Event time; zero when unknown
 }
 
 // PRLink is a pull/merge request Claude Code linked to the session.
@@ -45,12 +46,13 @@ type Session struct {
 	Status              string                  `json:"status"` // idle, thinking, tool_use, awaiting_user, awaiting_children
 	seenMessageCosts    map[string]MessageCosts `json:"-"`      // last cost/tokens per Message; never evicted, since a dropped entry would re-add that Message's full cost
 	seenRows            map[string]struct{}     `json:"-"`      // dedup keys of event rows already counted; never reset
+	recentCosts         map[string]recentCost   `json:"-"`      // per-Message cost within BurnRateWindow of the newest one
 	ParentID            string                  `json:"parentId,omitempty"`
 	Children            []string                `json:"children,omitempty"`
 	CWD                 string                  `json:"cwd,omitempty"`
 	GitBranch           string                  `json:"gitBranch,omitempty"`
 	Model               string                  `json:"model,omitempty"`
-	CostRate            float64                 `json:"costRate"` // dollars per minute (active sessions only)
+	CostRate            float64                 `json:"costRate"` // dollars per minute over the trailing BurnRateWindow (active sessions only)
 	ErrorCount          int                     `json:"errorCount"`
 	TaskDescription     string                  `json:"taskDescription"`
 	Version             string                  `json:"version,omitempty"`
@@ -109,6 +111,7 @@ func (s *Session) SetMessageCosts(msgID string, mc MessageCosts) {
 		s.seenMessageCosts = make(map[string]MessageCosts)
 	}
 	s.seenMessageCosts[msgID] = mc
+	s.recordRecentCost(msgID, mc)
 }
 
 // MarkRowSeen records an event row's dedup key and reports whether it was new.
@@ -137,9 +140,21 @@ func (s *Session) DedupPending() bool { return s.dedupPending }
 // SetDedupPending marks whether the session's dedup state still needs loading.
 func (s *Session) SetDedupPending(v bool) { s.dedupPending = v }
 
+// RestoreRecentCosts seeds CostRate's input from persisted per-Message costs
+// while the dedup state is still pending.
+func (s *Session) RestoreRecentCosts(costs map[string]MessageCosts) {
+	for id, mc := range costs {
+		s.recordRecentCost(id, mc)
+	}
+}
+
 // RestoreMessageCosts replaces the per-Message cost map, used when restoring from the database.
 func (s *Session) RestoreMessageCosts(costs map[string]MessageCosts) {
 	s.seenMessageCosts = costs
+	s.recentCosts = nil
+	for id, mc := range costs {
+		s.recordRecentCost(id, mc)
+	}
 }
 
 // Store is a thread-safe registry of sessions keyed by session ID.
@@ -201,6 +216,7 @@ func (s *Store) snapshotLocked(sess *Session, now time.Time) *Session {
 	cp.seenMessageCosts = nil
 	cp.seenRows = nil
 	s.deriveLocked(&cp, now)
+	cp.recentCosts = nil
 	return &cp
 }
 

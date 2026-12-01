@@ -201,12 +201,14 @@ func TestStats_StoredTotalsPlusLiveBurn(t *testing.T) {
 			s.StartedAt = now.Add(-10 * time.Minute)
 			s.LastActive = time.Now()
 			s.TotalCost = 5
+			s.SetMessageCosts("m", session.MessageCosts{CostUSD: 2.5, At: now})
 		})
 	}
 	live.Upsert("quiet", func(s *session.Session) {
 		s.StartedAt = now.Add(-time.Hour)
 		s.LastActive = now.Add(-time.Hour)
 		s.TotalCost = 50
+		s.SetMessageCosts("m", session.MessageCosts{CostUSD: 50, At: now.Add(-time.Hour)})
 	})
 
 	st, err := q.Stats(now.Add(-24 * time.Hour))

@@ -21,7 +21,52 @@ const (
 	subagentWaitingThreshold = 5 * time.Second
 	// A Session silent this long is Abandoned (ADR 0001).
 	abandonedThreshold = 4 * time.Hour
+	// BurnRateWindow is how far back CostRate looks.
+	BurnRateWindow = 5 * time.Minute
 )
+
+type recentCost struct {
+	at  time.Time
+	usd float64
+}
+
+// recordRecentCost keeps a Message's cost at its Event's time for burnRate,
+// replacing any earlier line of the same Message, and drops costs that fell
+// out of BurnRateWindow.
+func (s *Session) recordRecentCost(msgID string, mc MessageCosts) {
+	if mc.At.IsZero() {
+		return
+	}
+	if s.recentCosts == nil {
+		s.recentCosts = make(map[string]recentCost)
+	}
+	s.recentCosts[msgID] = recentCost{at: mc.At, usd: mc.CostUSD}
+	for id, c := range s.recentCosts {
+		if mc.At.Sub(c.at) >= BurnRateWindow {
+			delete(s.recentCosts, id)
+		}
+	}
+}
+
+// burnRate is the cost of the Session's Messages in the trailing
+// BurnRateWindow, per minute of that window the Session has existed for,
+// with a one-minute floor.
+func (s *Session) burnRate(now time.Time) float64 {
+	var usd float64
+	for _, c := range s.recentCosts {
+		if now.Sub(c.at) < BurnRateWindow {
+			usd += c.usd
+		}
+	}
+	if usd == 0 {
+		return 0
+	}
+	mins := BurnRateWindow.Minutes()
+	if !s.StartedAt.IsZero() {
+		mins = min(mins, now.Sub(s.StartedAt).Minutes())
+	}
+	return usd / max(mins, 1)
+}
 
 // Turn is what one Event says about its Session's turn.
 type Turn struct {
@@ -59,10 +104,10 @@ func (s *Session) awaitingUser(now time.Time) bool {
 	return topLevel && s.turn == StatusAwaitingUser && now.Sub(s.LastActive) < abandonedThreshold
 }
 
-// derive sets Status, IsActive and NeedsAttention from the last turn, the
-// Child sessions' activity and now, and zeroes CostRate once the Session's
-// own Events go quiet or it is Awaiting user. It reports whether the
-// Session's own Events are recent.
+// derive sets Status, IsActive, NeedsAttention and CostRate from the last
+// turn, the Child sessions' activity and now. CostRate is 0 once the
+// Session's own Events go quiet or it is Awaiting user. It reports whether
+// the Session's own Events are recent.
 func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	threshold := activeThreshold
 	if s.ParentID != "" && s.turn == StatusAwaitingUser {
@@ -71,14 +116,15 @@ func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	self = now.Sub(s.LastActive) < threshold
 	s.IsActive = self
 	s.Status = s.turn
+	s.CostRate = 0
 	if !self {
 		s.Status = StatusIdle
-		s.CostRate = 0
 	}
 	if s.awaitingUser(now) {
 		s.IsActive = false
 		s.Status = StatusAwaitingUser
-		s.CostRate = 0
+	} else if self {
+		s.CostRate = s.burnRate(now)
 	}
 	if s.Status == StatusIdle && childActive() {
 		s.IsActive = true
@@ -104,17 +150,7 @@ func (s *Store) deriveLocked(sess *Session, now time.Time) (self bool) {
 // quiet is forgotten, unless the Session is Awaiting user, so a later Event
 // that is not a turn leaves the Session idle. Caller holds s.mu for writing.
 func (s *Store) settleLocked(sess *Session, now time.Time) {
-	self := s.deriveLocked(sess, now)
-	if sess.awaitingUser(now) {
-		return
-	}
-	if !self {
+	if !s.deriveLocked(sess, now) && !sess.awaitingUser(now) {
 		sess.turn = StatusIdle
-		return
-	}
-	if sess.TotalCost > 0 && !sess.StartedAt.IsZero() {
-		if mins := now.Sub(sess.StartedAt).Minutes(); mins >= 1 {
-			sess.CostRate = sess.TotalCost / mins
-		}
 	}
 }
