@@ -45,6 +45,11 @@ function getCostTier(cost: number): string {
   return 'cost-tier-extreme';
 }
 
+function statusBadgeLabel(status: Session['status']): string {
+  if (status === 'tool_use') return 'TOOL';
+  return status.replace('_', ' ').toUpperCase();
+}
+
 function getDotClass(session: Session): string {
   if (!showsStatus(session)) return 'dot-idle';
   if (session.status === 'thinking') return 'dot-thinking';
@@ -89,7 +94,7 @@ export function renderExpanded(
         ${session.model ? `<span class="model">${escapeHtml(session.model.replace('claude-', '').replace('-4-6', ''))}</span>` : ''}
         ${
           session.status !== 'idle'
-            ? `<span class="session-status-badge ${statusClass}">${session.status === 'tool_use' ? 'TOOL' : escapeHtml(session.status.toUpperCase())}</span>`
+            ? `<span class="session-status-badge ${statusClass}">${escapeHtml(statusBadgeLabel(session.status))}</span>`
             : session.isActive
               ? '<span class="session-status-badge status-live">LIVE</span>'
               : ''
@@ -199,7 +204,7 @@ export function renderCompact(
       ${session.model ? `<span class="model">${escapeHtml(session.model.replace('claude-', '').replace('-4-6', ''))}</span>` : ''}
       ${
         session.status !== 'idle'
-          ? `<span class="session-status-badge ${compactStatusClass}">${session.status === 'tool_use' ? 'TOOL' : escapeHtml(session.status.toUpperCase())}</span>`
+          ? `<span class="session-status-badge ${compactStatusClass}">${escapeHtml(statusBadgeLabel(session.status))}</span>`
           : ''
       }
     </div>

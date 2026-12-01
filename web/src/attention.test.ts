@@ -15,9 +15,11 @@ const session = (over: Partial<Session>): Session =>
 describe('needsAttention', () => {
   it('follows the server flag rather than the status string', () => {
     expect(
-      needsAttention(session({ needsAttention: true, status: 'waiting' })),
+      needsAttention(
+        session({ needsAttention: true, status: 'awaiting_user' }),
+      ),
     ).toBe(true);
-    expect(needsAttention(session({ status: 'waiting' }))).toBe(false);
+    expect(needsAttention(session({ status: 'awaiting_user' }))).toBe(false);
   });
 
   it('flags errors the viewer has not seen', () => {
@@ -34,7 +36,7 @@ describe('getAttentionCount', () => {
       session({
         id: 'a',
         isActive: false,
-        status: 'waiting',
+        status: 'awaiting_user',
         needsAttention: true,
       }),
     );
@@ -43,5 +45,15 @@ describe('getAttentionCount', () => {
       session({ id: 'old', isActive: false, errorCount: 3 }),
     );
     expect(getAttentionCount()).toBe(1);
+  });
+
+  it('does not count a parent Awaiting children', () => {
+    state.view = 'list';
+    state.sessions.clear();
+    state.sessions.set(
+      'p',
+      session({ id: 'p', isActive: true, status: 'awaiting_children' }),
+    );
+    expect(getAttentionCount()).toBe(0);
   });
 });

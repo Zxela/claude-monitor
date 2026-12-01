@@ -174,7 +174,7 @@ function renderSequence(wrapper: HTMLElement): void {
       : 'done';
     const attn = needsAttention(sess);
     const attnBadge = attn
-      ? sess.status === 'waiting'
+      ? sess.status === 'awaiting_user'
         ? '<span style="color:#ffa64a;font-size:9px;margin-left:6px">WAITING</span>'
         : '<span style="color:#ff6b6b;font-size:9px;margin-left:6px">ERROR</span>'
       : '';
@@ -305,7 +305,7 @@ function rebuildNodes(): void {
         ? '#ffcc00'
         : sess.status === 'tool_use'
           ? '#4488ff'
-          : sess.status === 'waiting'
+          : sess.status === 'awaiting_user'
             ? '#ffa64a'
             : '#00ff88';
     const label = sessionDisplayName(sess).substring(0, 16);
@@ -354,7 +354,7 @@ function updateNodeColors(): void {
         ? '#ffcc00'
         : sess.status === 'tool_use'
           ? '#4488ff'
-          : sess.status === 'waiting'
+          : sess.status === 'awaiting_user'
             ? '#ffa64a'
             : '#00ff88';
     if (n.color !== newColor) {
@@ -526,7 +526,8 @@ function draw(): void {
     if (needsAttention(n.session)) {
       const pulse = reduceMotion ? 1 : (Math.sin(Date.now() / 500) + 1) / 2;
       ctx.globalAlpha = 0.3 + pulse * 0.7;
-      const ringColor = n.session.status === 'waiting' ? '#ffa64a' : '#ff6b6b';
+      const ringColor =
+        n.session.status === 'awaiting_user' ? '#ffa64a' : '#ff6b6b';
       ctx.strokeStyle = ringColor;
       ctx.lineWidth = 3;
       ctx.beginPath();
@@ -599,7 +600,7 @@ function onMouseMove(e: MouseEvent): void {
       ? sess.status.replace('_', ' ').toUpperCase()
       : 'DONE';
     const statusClass =
-      sess.status === 'waiting'
+      sess.status === 'awaiting_user'
         ? 'color:#ffa64a'
         : sess.status === 'thinking'
           ? 'color:#ffcc00'

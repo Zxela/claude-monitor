@@ -1172,3 +1172,26 @@ func TestRunDown_SkipsUnregisteredVersions(t *testing.T) {
 		}
 	}
 }
+
+func TestAwaitingUserStatus_RenamesWaiting(t *testing.T) {
+	db := openTestDB(t)
+	if _, err := RunUp(db); err != nil {
+		t.Fatalf("RunUp: %v", err)
+	}
+	rollDownTo(t, db, "awaiting_user_status")
+	if _, err := db.Exec(`INSERT INTO sessions (id, status) VALUES ('w', 'waiting'), ('t', 'thinking')`); err != nil {
+		t.Fatalf("insert: %v", err)
+	}
+	if _, err := RunUp(db); err != nil {
+		t.Fatalf("RunUp: %v", err)
+	}
+	for id, want := range map[string]string{"w": "awaiting_user", "t": "thinking"} {
+		var got string
+		if err := db.QueryRow(`SELECT status FROM sessions WHERE id = ?`, id).Scan(&got); err != nil {
+			t.Fatal(err)
+		}
+		if got != want {
+			t.Errorf("status of %s = %q, want %q", id, got, want)
+		}
+	}
+}

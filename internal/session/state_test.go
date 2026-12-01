@@ -65,7 +65,7 @@ func TestState_LastTurnSetsStatus(t *testing.T) {
 		turn Turn
 		want state
 	}{
-		{"end_turn is awaiting user", Turn{Role: "assistant", StopReason: "end_turn"}, state{false, true, StatusWaiting}},
+		{"end_turn is awaiting user", Turn{Role: "assistant", StopReason: "end_turn"}, state{false, true, StatusAwaitingUser}},
 		{"tool_use stop", Turn{Role: "assistant", StopReason: "tool_use"}, state{true, false, StatusToolUse}},
 		{"tool call", Turn{ToolName: "Bash"}, state{true, false, StatusToolUse}},
 		{"assistant text", Turn{Role: "assistant"}, state{true, false, StatusThinking}},
@@ -91,8 +91,8 @@ func TestState_EventThatIsNotATurnKeepsStatus(t *testing.T) {
 	s, c := clockedStore()
 	event(s, c, "a", Turn{Role: "assistant", StopReason: "end_turn"})
 	c.advance(time.Second)
-	if got := event(s, c, "a", Turn{}); got.Status != StatusWaiting {
-		t.Errorf("Status = %q, want waiting", got.Status)
+	if got := event(s, c, "a", Turn{}); got.Status != StatusAwaitingUser {
+		t.Errorf("Status = %q, want awaiting_user", got.Status)
 	}
 }
 
@@ -156,7 +156,7 @@ func TestState_ParentAwaitingChildren(t *testing.T) {
 	if got := get(t, s, "kid"); got.IsActive {
 		t.Errorf("child = %+v, want idle", stateOf(got))
 	}
-	want := state{true, true, StatusWaiting}
+	want := state{true, false, StatusAwaitingChildren}
 	if got := stateOf(get(t, s, "p")); got != want {
 		t.Errorf("Get parent = %+v, want %+v", got, want)
 	}
@@ -196,7 +196,7 @@ func TestState_AwaitingUserLastsUntilAReply(t *testing.T) {
 		sess.StartedAt = c.ago(2 * time.Minute)
 		sess.TotalCost = 2
 	})
-	awaiting := state{false, true, StatusWaiting}
+	awaiting := state{false, true, StatusAwaitingUser}
 
 	c.advance(time.Hour)
 	if got := get(t, s, "a"); stateOf(got) != awaiting || got.CostRate != 0 {
@@ -224,7 +224,7 @@ func TestState_AwaitingUserIsAbandonedAfterHours(t *testing.T) {
 	event(s, c, "a", Turn{Role: "assistant", StopReason: "end_turn"})
 
 	c.advance(abandonedThreshold - time.Second)
-	if got := stateOf(get(t, s, "a")); got != (state{false, true, StatusWaiting}) {
+	if got := stateOf(get(t, s, "a")); got != (state{false, true, StatusAwaitingUser}) {
 		t.Errorf("just before the timeout = %+v, want awaiting user", got)
 	}
 	c.advance(time.Second)
@@ -255,9 +255,9 @@ func TestState_RestoredAwaitingUser(t *testing.T) {
 	t.Parallel()
 	s, c := clockedStore()
 	saved := &Session{ID: "a", LastActive: c.ago(time.Hour)}
-	saved.SetLastTurn(StatusWaiting)
+	saved.SetLastTurn(StatusAwaitingUser)
 	s.Upsert("a", func(sess *Session) { *sess = *saved })
-	if got := stateOf(get(t, s, "a")); got != (state{false, true, StatusWaiting}) {
+	if got := stateOf(get(t, s, "a")); got != (state{false, true, StatusAwaitingUser}) {
 		t.Errorf("restored = %+v, want awaiting user", got)
 	}
 }

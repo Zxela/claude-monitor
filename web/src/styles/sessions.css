@@ -277,10 +277,16 @@
   animation: flashTool 0.8s ease-in-out infinite;
 }
 
-.status-waiting {
+.status-awaiting_user {
   color: var(--green);
   border: 1px solid rgba(0, 255, 136, 0.3);
   background: rgba(0, 255, 136, 0.05);
+}
+
+.status-awaiting_children {
+  color: var(--text-dim);
+  border: 1px solid var(--border);
+  background: transparent;
 }
 
 .status-idle {

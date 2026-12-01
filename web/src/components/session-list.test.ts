@@ -374,7 +374,7 @@ describe('session list liveness', () => {
     expect(state.sessions.get('live')!.isActive).toBe(true);
   });
 
-  it('keeps a stale parent active as waiting while a child is still running', async () => {
+  it('keeps a stale parent active as awaiting children while a child is still running', async () => {
     const { mount } = await setup([
       makeSession({
         id: 'parent',
@@ -395,7 +395,7 @@ describe('session list liveness', () => {
     expect(
       mount.querySelector('[data-session-id="parent"] .session-status-badge')
         ?.textContent,
-    ).toBe('WAITING');
+    ).toBe('AWAITING CHILDREN');
   });
 
   it('coalesces bursts of session updates and catches up on the refresh', async () => {

@@ -86,8 +86,8 @@ func TestProcess_BasicEvent(t *testing.T) {
 	if sess.EventCount != 1 {
 		t.Errorf("EventCount: got %d, want 1", sess.EventCount)
 	}
-	if sess.Status != "waiting" {
-		t.Errorf("Status: got %q, want waiting", sess.Status)
+	if sess.Status != session.StatusAwaitingUser {
+		t.Errorf("Status: got %q, want awaiting_user", sess.Status)
 	}
 
 	// Check broadcast was called
@@ -1693,8 +1693,8 @@ func TestProcess_IgnoresInternalLines(t *testing.T) {
 		t.Errorf("counts = events %d, messages %d, errors %d; want 1, 1, 0",
 			sess.EventCount, sess.MessageCount, sess.ErrorCount)
 	}
-	if sess.Status != "waiting" {
-		t.Errorf("Status = %q, want waiting (blob must not flip it)", sess.Status)
+	if sess.Status != session.StatusAwaitingUser {
+		t.Errorf("Status = %q, want awaiting_user (blob must not flip it)", sess.Status)
 	}
 	if broadcasts != 1 {
 		t.Errorf("broadcasts = %d, want 1", broadcasts)
