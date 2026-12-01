@@ -113,6 +113,11 @@ func (p *Pipeline) Restore(ids []string) map[string]bool {
 	}
 	restored := make(map[string]bool, len(rows))
 	for _, r := range rows {
+		if time.Since(r.LastActive) < session.BurnRateWindow {
+			if costs, err := p.db.LoadMessageCosts(r.ID); err == nil {
+				r.RestoreRecentCosts(costs)
+			}
+		}
 		p.sessions.Upsert(r.ID, func(s *session.Session) { *s = *r })
 		restored[r.ID] = true
 	}
@@ -763,6 +768,7 @@ func (p *Pipeline) applyCostDedup(s *session.Session, msg *parser.Event) {
 			OutputTokens:        msg.OutputTokens,
 			CacheReadTokens:     msg.CacheReadTokens,
 			CacheCreationTokens: msg.CacheCreationTokens,
+			At:                  msg.Timestamp,
 		})
 	}
 

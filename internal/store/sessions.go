@@ -312,7 +312,7 @@ func (d *DB) SessionTotals(sessionID string) (SessionTotals, error) {
 // LoadMessageCosts returns the last persisted cost/tokens of each Message in a
 // Session, the baseline the live per-Message deltas continue from after a restart.
 func (d *DB) LoadMessageCosts(sessionID string) (map[string]session.MessageCosts, error) {
-	rows, err := d.rdb.Query(`SELECT message_id, cost_usd, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens
+	rows, err := d.rdb.Query(`SELECT message_id, cost_usd, input_tokens, output_tokens, cache_read_tokens, cache_creation_tokens, timestamp
 		`+lastMessageRowsSQL, sessionID, sessionID)
 	if err != nil {
 		return nil, err
@@ -321,11 +321,12 @@ func (d *DB) LoadMessageCosts(sessionID string) (map[string]session.MessageCosts
 
 	costs := make(map[string]session.MessageCosts)
 	for rows.Next() {
-		var mid string
+		var mid, ts string
 		var mc session.MessageCosts
-		if err := rows.Scan(&mid, &mc.CostUSD, &mc.InputTokens, &mc.OutputTokens, &mc.CacheReadTokens, &mc.CacheCreationTokens); err != nil {
+		if err := rows.Scan(&mid, &mc.CostUSD, &mc.InputTokens, &mc.OutputTokens, &mc.CacheReadTokens, &mc.CacheCreationTokens, &ts); err != nil {
 			return nil, err
 		}
+		mc.At, _ = time.Parse(time.RFC3339Nano, ts)
 		costs[mid] = mc
 	}
 	return costs, rows.Err()

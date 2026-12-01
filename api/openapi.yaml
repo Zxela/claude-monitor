@@ -1164,8 +1164,9 @@ components:
           type: number
           format: double
           description: >
-            Estimated cost rate in USD per minute. Non-zero only for active
-            sessions after at least one minute of runtime.
+            USD per minute: the cost of the session's messages in the last 5
+            minutes, divided by 5 or by the session's age in minutes if smaller,
+            with a 1-minute floor. 0 unless isActive.
           example: 0.003
         errorCount:
           type: integer

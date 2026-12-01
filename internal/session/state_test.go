@@ -100,11 +100,11 @@ func TestState_GetAndAllDecayWithoutAnEvent(t *testing.T) {
 	t.Parallel()
 	s, c := clockedStore()
 	event(s, c, "a", Turn{ToolName: "Bash"}, func(sess *Session) {
-		sess.StartedAt = c.ago(2 * time.Minute)
-		sess.TotalCost = 2
+		sess.StartedAt = c.ago(10 * time.Minute)
+		sess.SetMessageCosts("m", MessageCosts{CostUSD: 1, At: c.now()})
 	})
-	if got := get(t, s, "a"); got.CostRate != 1 {
-		t.Errorf("CostRate = %v, want 1 $/min", got.CostRate)
+	if got := get(t, s, "a"); math.Abs(got.CostRate-0.2) > 1e-9 {
+		t.Errorf("CostRate = %v, want 0.2 $/min", got.CostRate)
 	}
 
 	c.advance(29 * time.Second)
@@ -273,19 +273,52 @@ func TestState_RestoredLastTurn(t *testing.T) {
 	}
 }
 
-func TestState_CostRateWaitsForAMinute(t *testing.T) {
+func TestState_CostRateIsTheTrailingFiveMinutes(t *testing.T) {
+	t.Parallel()
+	cases := []struct {
+		name    string
+		started time.Duration
+		costs   map[time.Duration]float64 // cost by age
+		want    float64
+	}{
+		{"only recent spend", time.Hour, map[time.Duration]float64{2 * time.Minute: 1}, 0.20},
+		{"old burst is ignored", 2 * time.Hour, map[time.Duration]float64{time.Hour: 50, time.Minute: 0.10}, 0.02},
+		{"younger than the window", 2 * time.Minute, map[time.Duration]float64{time.Minute: 1}, 0.50},
+		{"younger than a minute", 20 * time.Second, map[time.Duration]float64{10 * time.Second: 1}, 1},
+		{"nothing in the window", time.Hour, map[time.Duration]float64{6 * time.Minute: 3}, 0},
+	}
+	for _, tc := range cases {
+		t.Run(tc.name, func(t *testing.T) {
+			s, c := clockedStore()
+			got := event(s, c, "a", Turn{Role: "assistant"}, func(sess *Session) {
+				sess.StartedAt = c.ago(tc.started)
+				i := 0
+				for age, usd := range tc.costs {
+					sess.SetMessageCosts(string(rune('a'+i)), MessageCosts{CostUSD: usd, At: c.ago(age)})
+					i++
+				}
+			})
+			if math.Abs(got.CostRate-tc.want) > 1e-9 {
+				t.Errorf("CostRate = %v, want %v", got.CostRate, tc.want)
+			}
+		})
+	}
+}
+
+func TestState_CostRateDecaysAndReplacesAMessage(t *testing.T) {
 	t.Parallel()
 	s, c := clockedStore()
-	got := event(s, c, "a", Turn{Role: "assistant"}, func(sess *Session) {
-		sess.StartedAt = c.ago(30 * time.Second)
-		sess.TotalCost = 1
+	event(s, c, "a", Turn{Role: "assistant"}, func(sess *Session) {
+		sess.StartedAt = c.ago(time.Hour)
+		sess.SetMessageCosts("m", MessageCosts{CostUSD: 0.5, At: c.now()})
+		sess.SetMessageCosts("m", MessageCosts{CostUSD: 1, At: c.now()}) // a later streamed line of the same Message
 	})
-	if got.CostRate != 0 {
-		t.Errorf("CostRate before a minute = %v, want 0", got.CostRate)
+	if got := get(t, s, "a").CostRate; math.Abs(got-0.2) > 1e-9 {
+		t.Errorf("CostRate = %v, want 0.2", got)
 	}
-	c.advance(90 * time.Second)
-	got = event(s, c, "a", Turn{Role: "assistant"})
-	if math.Abs(got.CostRate-0.5) > 1e-9 {
-		t.Errorf("CostRate after two minutes = %v, want 0.5", got.CostRate)
+	c.advance(BurnRateWindow)
+	event(s, c, "a", Turn{Role: "assistant"})
+	if got := get(t, s, "a").CostRate; got != 0 {
+		t.Errorf("CostRate once the Message left the window = %v, want 0", got)
 	}
 }
