@@ -4,6 +4,8 @@ import (
 	"math"
 	"testing"
 	"time"
+
+	"github.com/zxela/claude-monitor/internal/transcript"
 )
 
 type clock struct{ t time.Time }
@@ -63,7 +65,7 @@ func TestState_LastTurnSetsStatus(t *testing.T) {
 		turn Turn
 		want state
 	}{
-		{"end_turn is awaiting user", Turn{Role: "assistant", StopReason: "end_turn"}, state{true, true, StatusWaiting}},
+		{"end_turn is awaiting user", Turn{Role: "assistant", StopReason: "end_turn"}, state{false, true, StatusWaiting}},
 		{"tool_use stop", Turn{Role: "assistant", StopReason: "tool_use"}, state{true, false, StatusToolUse}},
 		{"tool call", Turn{ToolName: "Bash"}, state{true, false, StatusToolUse}},
 		{"assistant text", Turn{Role: "assistant"}, state{true, false, StatusThinking}},
@@ -97,7 +99,7 @@ func TestState_EventThatIsNotATurnKeepsStatus(t *testing.T) {
 func TestState_GetAndAllDecayWithoutAnEvent(t *testing.T) {
 	t.Parallel()
 	s, c := clockedStore()
-	event(s, c, "a", Turn{Role: "assistant", StopReason: "end_turn"}, func(sess *Session) {
+	event(s, c, "a", Turn{ToolName: "Bash"}, func(sess *Session) {
 		sess.StartedAt = c.ago(2 * time.Minute)
 		sess.TotalCost = 2
 	})
@@ -106,8 +108,8 @@ func TestState_GetAndAllDecayWithoutAnEvent(t *testing.T) {
 	}
 
 	c.advance(29 * time.Second)
-	if got := stateOf(get(t, s, "a")); got != (state{true, true, StatusWaiting}) {
-		t.Errorf("Get at 29s = %+v, want active waiting", got)
+	if got := stateOf(get(t, s, "a")); got != (state{true, false, StatusToolUse}) {
+		t.Errorf("Get at 29s = %+v, want active tool_use", got)
 	}
 
 	c.advance(time.Second)
@@ -174,7 +176,7 @@ func TestState_ParentAwaitingChildren(t *testing.T) {
 func TestState_QuietTurnIsForgottenOnTheNextUpsert(t *testing.T) {
 	t.Parallel()
 	s, c := clockedStore()
-	event(s, c, "a", Turn{Role: "assistant", StopReason: "end_turn"})
+	event(s, c, "a", Turn{ToolName: "Bash"})
 	c.advance(time.Minute)
 
 	// A metadata line: no turn, no new LastActive.
@@ -184,6 +186,79 @@ func TestState_QuietTurnIsForgottenOnTheNextUpsert(t *testing.T) {
 	}
 	if got := stateOf(event(s, c, "a", Turn{})); got != (state{true, false, StatusIdle}) {
 		t.Errorf("fresh Event that is not a turn = %+v, want active idle", got)
+	}
+}
+
+func TestState_AwaitingUserLastsUntilAReply(t *testing.T) {
+	t.Parallel()
+	s, c := clockedStore()
+	event(s, c, "a", Turn{Role: "assistant", StopReason: "end_turn"}, func(sess *Session) {
+		sess.StartedAt = c.ago(2 * time.Minute)
+		sess.TotalCost = 2
+	})
+	awaiting := state{false, true, StatusWaiting}
+
+	c.advance(time.Hour)
+	if got := get(t, s, "a"); stateOf(got) != awaiting || got.CostRate != 0 {
+		t.Errorf("Get after an hour = %+v cost rate %v, want %+v at 0", stateOf(got), got.CostRate, awaiting)
+	}
+	if got := stateOf(allByID(s)["a"]); got != awaiting {
+		t.Errorf("All after an hour = %+v, want %+v", got, awaiting)
+	}
+	if got := stateOf(s.Upsert("a", func(*Session) {})); got != awaiting {
+		t.Errorf("quiet Upsert after an hour = %+v, want %+v", got, awaiting)
+	}
+	if got := stateOf(event(s, c, "a", Turn{})); got != awaiting {
+		t.Errorf("Event that is not a turn = %+v, want %+v", got, awaiting)
+	}
+
+	c.advance(time.Minute)
+	if got := stateOf(event(s, c, "a", Turn{Role: "user"})); got != (state{true, false, StatusThinking}) {
+		t.Errorf("after the reply = %+v, want active thinking", got)
+	}
+}
+
+func TestState_AwaitingUserIsAbandonedAfterHours(t *testing.T) {
+	t.Parallel()
+	s, c := clockedStore()
+	event(s, c, "a", Turn{Role: "assistant", StopReason: "end_turn"})
+
+	c.advance(abandonedThreshold - time.Second)
+	if got := stateOf(get(t, s, "a")); got != (state{false, true, StatusWaiting}) {
+		t.Errorf("just before the timeout = %+v, want awaiting user", got)
+	}
+	c.advance(time.Second)
+	idle := state{false, false, StatusIdle}
+	if got := stateOf(get(t, s, "a")); got != idle {
+		t.Errorf("at the timeout = %+v, want idle", got)
+	}
+	s.Upsert("a", func(*Session) {})
+	if got := get(t, s, "a").LastTurn(); got != StatusIdle {
+		t.Errorf("LastTurn once Abandoned = %q, want idle", got)
+	}
+}
+
+func TestState_AgentsAreNeverAwaitingUser(t *testing.T) {
+	t.Parallel()
+	s, c := clockedStore()
+	// A Workflow agent's ParentID can arrive after its Events.
+	event(s, c, "wf", Turn{Role: "assistant", StopReason: "end_turn"}, func(sess *Session) {
+		sess.AgentKind = transcript.KindWorkflowAgent
+	})
+	c.advance(activeThreshold)
+	if got := stateOf(get(t, s, "wf")); got != (state{false, false, StatusIdle}) {
+		t.Errorf("workflow agent = %+v, want idle", got)
+	}
+}
+
+func TestState_RestoredAwaitingUser(t *testing.T) {
+	t.Parallel()
+	s, c := clockedStore()
+	saved := &Session{ID: "a", LastActive: c.ago(time.Hour)}
+	saved.SetLastTurn(StatusWaiting)
+	s.Upsert("a", func(sess *Session) { *sess = *saved })
+	if got := stateOf(get(t, s, "a")); got != (state{false, true, StatusWaiting}) {
+		t.Errorf("restored = %+v, want awaiting user", got)
 	}
 }
 

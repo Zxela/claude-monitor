@@ -7,6 +7,7 @@ import {
   escapeHtml,
   escapeAttr,
 } from '../utils';
+import { showsStatus } from '../attention';
 import '../styles/views.css';
 
 type SortKey =
@@ -203,14 +204,14 @@ function renderTable(): void {
         hour: '2-digit',
         minute: '2-digit',
       });
-      const statusColor = s.isActive
+      const statusColor = showsStatus(s)
         ? s.status === 'thinking'
           ? 'var(--cyan)'
           : s.status === 'tool_use'
             ? 'var(--yellow)'
             : 'var(--green)'
         : 'var(--text-dim)';
-      const statusLabel = s.isActive
+      const statusLabel = showsStatus(s)
         ? s.status.toUpperCase().replace('_', ' ')
         : 'IDLE';
       const isSelected = state.selectedSessionId === s.id;
