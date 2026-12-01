@@ -152,7 +152,7 @@ function renderList(): void {
         return child && isSessionActive(child.lastActive);
       });
       if (hasActiveChild) {
-        localSessions.set(id, { ...sess, status: 'waiting' });
+        localSessions.set(id, { ...sess, status: 'awaiting_children' });
       } else {
         localSessions.set(id, { ...sess, isActive: false, status: 'idle' });
       }
@@ -174,7 +174,7 @@ function renderList(): void {
   for (const sess of localSessions.values()) {
     // Bucket as active using the same effective-activity signal the card renders
     // (the post-transform sess.isActive: server's isActive flag, with stale-parent
-    // /waiting decay already applied above). This keeps the sidebar's active group
+    // /awaiting-children decay already applied above). This keeps the sidebar's active group
     // in step with the topbar badge / server, instead of a separate 45s wall-clock
     // check that diverged for waiting parents and 30-45s decaying sessions.
     if (sess.isActive) {
@@ -191,7 +191,7 @@ function renderList(): void {
     const target = sel?.parentId
       ? (localSessions.get(sel.parentId) ?? sel)
       : sel;
-    // Mirror the active-group test above: an active (incl. waiting) target lives in
+    // Mirror the active-group test above: an active (incl. awaiting children) target lives in
     // the always-visible ACTIVE NOW section, so only time-grouped targets need reveal.
     if (target && !target.isActive) {
       const groupKey = activityGroup(target.lastActive, now);

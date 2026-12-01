@@ -6,13 +6,13 @@ import (
 	"github.com/zxela/claude-monitor/internal/transcript"
 )
 
-// Session status values. StatusWaiting covers both Awaiting user and a Parent
-// session kept active by its Child sessions.
+// Session status values.
 const (
-	StatusIdle     = "idle"
-	StatusThinking = "thinking"
-	StatusToolUse  = "tool_use"
-	StatusWaiting  = "waiting"
+	StatusIdle             = "idle"
+	StatusThinking         = "thinking"
+	StatusToolUse          = "tool_use"
+	StatusAwaitingUser     = "awaiting_user"
+	StatusAwaitingChildren = "awaiting_children"
 )
 
 const (
@@ -38,7 +38,7 @@ func (s *Session) RecordTurn(t Turn) {
 	case t.Summary:
 		s.turn = StatusThinking // a compact keeps the Session active
 	case t.StopReason == "end_turn":
-		s.turn = StatusWaiting
+		s.turn = StatusAwaitingUser
 	case t.StopReason == "tool_use", t.ToolName != "":
 		s.turn = StatusToolUse
 	case t.Role == "assistant", t.Role == "user":
@@ -56,7 +56,7 @@ func (s *Session) SetLastTurn(status string) { s.turn = status }
 // nobody has replied, short of it being Abandoned at now.
 func (s *Session) awaitingUser(now time.Time) bool {
 	topLevel := s.ParentID == "" && (s.AgentKind == "" || s.AgentKind == transcript.KindTopLevel)
-	return topLevel && s.turn == StatusWaiting && now.Sub(s.LastActive) < abandonedThreshold
+	return topLevel && s.turn == StatusAwaitingUser && now.Sub(s.LastActive) < abandonedThreshold
 }
 
 // derive sets Status, IsActive and NeedsAttention from the last turn, the
@@ -65,7 +65,7 @@ func (s *Session) awaitingUser(now time.Time) bool {
 // Session's own Events are recent.
 func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	threshold := activeThreshold
-	if s.ParentID != "" && s.turn == StatusWaiting {
+	if s.ParentID != "" && s.turn == StatusAwaitingUser {
 		threshold = subagentWaitingThreshold
 	}
 	self = now.Sub(s.LastActive) < threshold
@@ -77,14 +77,14 @@ func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	}
 	if s.awaitingUser(now) {
 		s.IsActive = false
-		s.Status = StatusWaiting
+		s.Status = StatusAwaitingUser
 		s.CostRate = 0
 	}
 	if s.Status == StatusIdle && childActive() {
 		s.IsActive = true
-		s.Status = StatusWaiting
+		s.Status = StatusAwaitingChildren
 	}
-	s.NeedsAttention = s.Status == StatusWaiting
+	s.NeedsAttention = s.Status == StatusAwaitingUser
 	return self
 }
 

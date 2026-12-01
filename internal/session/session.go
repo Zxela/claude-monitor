@@ -42,7 +42,7 @@ type Session struct {
 	LastActive          time.Time               `json:"lastActive"`
 	IsActive            bool                    `json:"isActive"` // derived in state.go, as are Status and NeedsAttention
 	StartedAt           time.Time               `json:"startedAt"`
-	Status              string                  `json:"status"` // idle, thinking, tool_use, waiting
+	Status              string                  `json:"status"` // idle, thinking, tool_use, awaiting_user, awaiting_children
 	seenMessageCosts    map[string]MessageCosts `json:"-"`      // last cost/tokens per Message; never evicted, since a dropped entry would re-add that Message's full cost
 	seenRows            map[string]struct{}     `json:"-"`      // dedup keys of event rows already counted; never reset
 	ParentID            string                  `json:"parentId,omitempty"`
@@ -58,7 +58,7 @@ type Session struct {
 	WorkflowID          string                  `json:"workflowId,omitempty"` // wf_<id> grouping all agents of one Claude Code workflow run; empty for non-workflow sessions
 	AgentID             string                  `json:"agentId,omitempty"`    // agent-<id> file stem for subagent/workflow rows (== ID); empty for normal sessions
 	AgentKind           string                  `json:"agentKind,omitempty"`  // session | subagent | workflow_agent
-	NeedsAttention      bool                    `json:"needsAttention"`       // Status is waiting, so Awaiting children counts until #320; the client adds unseen errors
+	NeedsAttention      bool                    `json:"needsAttention"`       // Status is awaiting_user; the client adds unseen errors
 	turn                string                  `json:"-"`                    // status the last turn left; input to Status
 	SourceFile          string                  `json:"-"`                    // JSONL file path currently providing events (not serialized)
 	repoSourceRank      int                     `json:"-"`                    // repo.Pin.Rank; see RepoPin

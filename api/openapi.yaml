@@ -1123,16 +1123,17 @@ components:
         status:
           type: string
           description: >
-            Current session status. "waiting" with isActive false is Awaiting
-            user: a top-level session whose turn ended, until a reply or 4 hours
-            of silence. Parents with active children also show "waiting".
-            Otherwise "idle" whenever isActive is false.
-          enum: [idle, thinking, tool_use, waiting]
+            Current session status. "awaiting_user" is a session whose turn
+            ended; a top-level one keeps it with isActive false until a reply
+            or 4 hours of silence. "awaiting_children" is a parent doing no work
+            itself while its children run. Otherwise "idle" whenever isActive
+            is false.
+          enum: [idle, thinking, tool_use, awaiting_user, awaiting_children]
           example: "thinking"
         needsAttention:
           type: boolean
           description: >
-            True when status is "waiting". Clients also flag errors the viewer
+            True when status is "awaiting_user". Clients also flag errors the viewer
             has not seen. Always false for sessions served from SQLite.
           example: false
         parentId:

@@ -15,7 +15,7 @@ const waiting: Session = {
   lastActive: new Date().toISOString(),
   isActive: true,
   startedAt: new Date().toISOString(),
-  status: 'waiting',
+  status: 'awaiting_user',
   needsAttention: true,
   costRate: 0,
   errorCount: 0,

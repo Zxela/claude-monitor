@@ -3,9 +3,9 @@ import { state } from './state';
 
 const lastSeenErrors = new Map<string, number>();
 
-// Awaiting user arrives as status 'waiting' without isActive; it is not idle.
+// Awaiting user arrives without isActive; it is not idle.
 export function showsStatus(sess: Session): boolean {
-  return sess.isActive || sess.status === 'waiting';
+  return sess.isActive || sess.status === 'awaiting_user';
 }
 
 export function needsAttention(sess: Session): boolean {

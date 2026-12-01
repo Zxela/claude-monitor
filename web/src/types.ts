@@ -20,7 +20,12 @@ export interface Session {
   lastActive: string;
   isActive: boolean;
   startedAt: string;
-  status: 'idle' | 'thinking' | 'tool_use' | 'waiting';
+  status:
+    | 'idle'
+    | 'thinking'
+    | 'tool_use'
+    | 'awaiting_user'
+    | 'awaiting_children';
   needsAttention: boolean;
   parentId?: string;
   children?: string[];
