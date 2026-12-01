@@ -31,7 +31,7 @@ claude-monitor hook install             # (optional) auto-start with Claude Code
 
 ## Requirements
 
-- **Go** >= 1.27.3
+- **Go** >= 1.27.4
 - **Node.js** >= 22.22.2 (or >= 24.15.0 on Node 24; floor set by jsdom)
 - **npm**
 - **make**
