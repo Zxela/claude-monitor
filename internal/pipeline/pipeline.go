@@ -4,8 +4,6 @@
 package pipeline
 
 import (
-	"crypto/sha256"
-	"encoding/hex"
 	"encoding/json"
 	"errors"
 	"log"
@@ -186,13 +184,6 @@ func (p *Pipeline) Process(ev watcher.Event) {
 	if event.IsInternal() {
 		p.markRead(ev)
 		return
-	}
-	// Lines with neither uuid nor message.id (queue-operation, custom-title,
-	// agent-name, ...) would all share the empty dedup key and overwrite one
-	// row per session. Key them by content so a re-read upserts the same row.
-	if event.UUID == "" && event.MessageID == "" {
-		sum := sha256.Sum256(ev.Line)
-		event.UUID = "line-" + hex.EncodeToString(sum[:16])
 	}
 
 	// Stage 2: Resolve Repo
@@ -750,10 +741,7 @@ func isHarnessInjectedContent(text string) bool {
 }
 
 func (p *Pipeline) applyCostDedup(s *session.Session, msg *parser.Event) {
-	key := msg.MessageID
-	if key == "" {
-		key = msg.UUID
-	}
+	key := store.RowKey(msg)
 
 	// Error tracking, deduped on the stable event identity so a re-emitted or
 	// replayed error line is counted once.

@@ -2,6 +2,8 @@
 package parser
 
 import (
+	"crypto/sha256"
+	"encoding/hex"
 	"encoding/json"
 	"fmt"
 	"log"
@@ -461,6 +463,14 @@ func ParseLine(line []byte) (*Event, error) {
 	// Hook messages set their own content; skip generic content extraction.
 	if !applyHookData(msg, raw) {
 		applyContentData(msg, raw)
+	}
+
+	// Lines with neither uuid nor message.id (queue-operation, custom-title,
+	// agent-name, ...) would all share one row per session. Key them by content
+	// so a re-read upserts the same row.
+	if msg.UUID == "" && msg.MessageID == "" {
+		sum := sha256.Sum256(line)
+		msg.UUID = "line-" + hex.EncodeToString(sum[:16])
 	}
 
 	return msg, nil
