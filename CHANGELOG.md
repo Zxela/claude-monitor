@@ -1,5 +1,13 @@
 # Changelog
 
+## [3.9.2](https://github.com/Zxela/claude-monitor/compare/v3.9.1...v3.9.2) (2026-12-01)
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.4 and gorilla/websocket past GO-2026-6278 ([#337](https://github.com/Zxela/claude-monitor/issues/337)) ([a8c6bdf](https://github.com/Zxela/claude-monitor/commit/a8c6bdf8a2814291d50974f8e17ed950aefab6b9))
+* **store:** keep usage and errors when Event lines merge ([#336](https://github.com/Zxela/claude-monitor/issues/336)) ([2193be7](https://github.com/Zxela/claude-monitor/commit/2193be7c011a66eef884e91cd76254b2ac86fa55))
+
 ## [3.9.1](https://github.com/Zxela/claude-monitor/compare/v3.9.0...v3.9.1) (2026-10-31)
 
 
