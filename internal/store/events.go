@@ -104,6 +104,19 @@ type EventInsert struct {
 	Thinking    string
 }
 
+// RowKey is an Event's identity within its Session: the lines that share it
+// merge into one events row. Streamed blocks of one Message share a message ID.
+func RowKey(ev *parser.Event) string {
+	if ev.MessageID != "" {
+		return ev.MessageID
+	}
+	return ev.UUID
+}
+
+// hasUsage is true when the incoming line carries usage. Usage columns move
+// together, so a later line without usage can't zero a Message's cost.
+const hasUsage = `(excluded.cost_usd > 0 OR excluded.input_tokens > 0 OR excluded.output_tokens > 0)`
+
 // PersistBatch inserts a batch of events, upserts the batch's sessions and
 // saves its file offsets in a single transaction.
 func (d *DB) PersistBatch(batch *EventBatch) error {
@@ -140,12 +153,12 @@ func (d *DB) PersistBatch(batch *EventBatch) error {
 		 tool_detail=COALESCE(NULLIF(excluded.tool_detail,''), events.tool_detail),
 		 tool_use_id=COALESCE(NULLIF(excluded.tool_use_id,''), events.tool_use_id),
 		 is_agent=(events.is_agent OR excluded.is_agent),
-		 cost_usd=excluded.cost_usd,
-		 input_tokens=excluded.input_tokens,
-		 output_tokens=excluded.output_tokens,
-		 cache_read_tokens=excluded.cache_read_tokens,
-		 cache_creation_tokens=excluded.cache_creation_tokens,
-		 is_error=excluded.is_error,
+		 cost_usd=CASE WHEN ` + hasUsage + ` THEN excluded.cost_usd ELSE events.cost_usd END,
+		 input_tokens=CASE WHEN ` + hasUsage + ` THEN excluded.input_tokens ELSE events.input_tokens END,
+		 output_tokens=CASE WHEN ` + hasUsage + ` THEN excluded.output_tokens ELSE events.output_tokens END,
+		 cache_read_tokens=CASE WHEN ` + hasUsage + ` THEN excluded.cache_read_tokens ELSE events.cache_read_tokens END,
+		 cache_creation_tokens=CASE WHEN ` + hasUsage + ` THEN excluded.cache_creation_tokens ELSE events.cache_creation_tokens END,
+		 is_error=(events.is_error OR excluded.is_error),
 		 stop_reason=excluded.stop_reason,
 		 timestamp=excluded.timestamp,
 		 duration_ms=excluded.duration_ms,
@@ -237,10 +250,7 @@ func (d *DB) PersistBatch(batch *EventBatch) error {
 
 		// Capture the OLD indexed FTS values BEFORE the upsert overwrites them,
 		// so an existing row's stale terms can be purged from events_fts.
-		dedupKey := ev.UUID
-		if ev.MessageID != "" {
-			dedupKey = ev.MessageID
-		}
+		dedupKey := RowKey(ev)
 		var (
 			oldRowExists                           bool
 			oldRowID                               int64
