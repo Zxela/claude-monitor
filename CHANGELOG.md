@@ -1,5 +1,14 @@
 # Changelog
 
+## [3.9.3](https://github.com/Zxela/claude-monitor/compare/v3.9.2...v3.9.3) (2026-12-01)
+
+
+### Bug Fixes
+
+* **session:** compute burn rate from the last 5 minutes of spend ([#342](https://github.com/Zxela/claude-monitor/issues/342)) ([291af1a](https://github.com/Zxela/claude-monitor/commit/291af1a8847a9fa0ca8fcb2d43dc5ae129e41f72)), closes [#321](https://github.com/Zxela/claude-monitor/issues/321)
+* **session:** keep Awaiting user until a reply or 4h of silence ([#339](https://github.com/Zxela/claude-monitor/issues/339)) ([ced44c3](https://github.com/Zxela/claude-monitor/commit/ced44c34aff4093769136412d30aca3d09cb9ce2)), closes [#319](https://github.com/Zxela/claude-monitor/issues/319)
+* **session:** split waiting into awaiting_user and awaiting_children ([#341](https://github.com/Zxela/claude-monitor/issues/341)) ([f08bf08](https://github.com/Zxela/claude-monitor/commit/f08bf087a502f4b0ce38f5559a750fc5b114840f)), closes [#320](https://github.com/Zxela/claude-monitor/issues/320)
+
 ## [3.9.2](https://github.com/Zxela/claude-monitor/compare/v3.9.1...v3.9.2) (2026-12-01)
 
 
