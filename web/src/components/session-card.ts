@@ -12,6 +12,7 @@ import {
   effectiveInputTokens,
 } from '../utils';
 import { getLastTool } from '../tool-tracker';
+import { showsStatus } from '../attention';
 
 /**
  * Filter map used by the "N err" badge to show only error entries in the feed.
@@ -45,7 +46,7 @@ function getCostTier(cost: number): string {
 }
 
 function getDotClass(session: Session): string {
-  if (!session.isActive) return 'dot-idle';
+  if (!showsStatus(session)) return 'dot-idle';
   if (session.status === 'thinking') return 'dot-thinking';
   if (session.status === 'tool_use') return 'dot-tool';
   return 'dot-active';
@@ -68,7 +69,7 @@ export function renderExpanded(
   const displayName = sessionDisplayName(session);
   const statusClass = `status-${session.status}`;
 
-  const dotLabel = session.isActive
+  const dotLabel = showsStatus(session)
     ? session.status === 'thinking'
       ? 'Status: thinking'
       : session.status === 'tool_use'
@@ -177,7 +178,7 @@ export function renderCompact(
 
   const displayName = sessionDisplayName(session);
 
-  const compactDotLabel = session.isActive
+  const compactDotLabel = showsStatus(session)
     ? session.status === 'thinking'
       ? 'Status: thinking'
       : session.status === 'tool_use'

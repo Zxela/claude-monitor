@@ -4,7 +4,11 @@ import type { AppState } from '../state';
 import { state, subscribe, update } from '../state';
 import { escapeHtml, sessionDisplayName } from '../utils';
 import { getLastTool } from '../tool-tracker';
-import { needsAttention, acknowledgeAttention } from '../attention';
+import {
+  needsAttention,
+  acknowledgeAttention,
+  showsStatus,
+} from '../attention';
 import '../styles/views.css';
 
 interface GraphNode {
@@ -126,7 +130,8 @@ function renderSequence(wrapper: HTMLElement): void {
 
   const sessions = Array.from(state.sessions.values())
     .filter(
-      (s) => s.isActive || now - new Date(s.lastActive).getTime() < threshold,
+      (s) =>
+        showsStatus(s) || now - new Date(s.lastActive).getTime() < threshold,
     )
     .sort((a, b) => {
       const aAttn = needsAttention(a) ? 1 : 0;
@@ -157,14 +162,16 @@ function renderSequence(wrapper: HTMLElement): void {
       : '';
     const name = sessionDisplayName(sess);
     const cost = `$${sess.totalCost.toFixed(2)}`;
-    const statusClass = sess.isActive
+    const statusClass = showsStatus(sess)
       ? sess.status === 'thinking'
         ? 'thinking'
         : sess.status === 'tool_use'
           ? 'tool-use'
           : 'active'
       : 'idle';
-    const statusText = sess.isActive ? sess.status.replace('_', ' ') : 'done';
+    const statusText = showsStatus(sess)
+      ? sess.status.replace('_', ' ')
+      : 'done';
     const attn = needsAttention(sess);
     const attnBadge = attn
       ? sess.status === 'waiting'
@@ -261,7 +268,7 @@ function rebuildNodes(): void {
   const visibleSessions: Session[] = [];
   for (const sess of state.sessions.values()) {
     const lastActive = new Date(sess.lastActive).getTime();
-    if (sess.isActive || now - lastActive < threshold) {
+    if (showsStatus(sess) || now - lastActive < threshold) {
       visibleSessions.push(sess);
     }
   }
@@ -292,7 +299,7 @@ function rebuildNodes(): void {
       30,
       Math.max(8, Math.log(sess.totalCost + 1) * 5 + 8),
     );
-    const color = !sess.isActive
+    const color = !showsStatus(sess)
       ? '#44445a'
       : sess.status === 'thinking'
         ? '#ffcc00'
@@ -341,7 +348,7 @@ function updateNodeColors(): void {
     if (!sess) continue;
     n.session = sess;
     n.workflowColor = workflowTint(sess.workflowId);
-    const newColor = !sess.isActive
+    const newColor = !showsStatus(sess)
       ? '#44445a'
       : sess.status === 'thinking'
         ? '#ffcc00'
@@ -588,7 +595,7 @@ function onMouseMove(e: MouseEvent): void {
 
   if (node) {
     const sess = node.session;
-    const statusText = sess.isActive
+    const statusText = showsStatus(sess)
       ? sess.status.replace('_', ' ').toUpperCase()
       : 'DONE';
     const statusClass =

@@ -1,5 +1,6 @@
 import { describe, it, expect } from 'vitest';
-import { needsAttention } from './attention';
+import { getAttentionCount, needsAttention } from './attention';
+import { state } from './state';
 import type { Session } from './types';
 
 const session = (over: Partial<Session>): Session =>
@@ -21,5 +22,26 @@ describe('needsAttention', () => {
 
   it('flags errors the viewer has not seen', () => {
     expect(needsAttention(session({ errorCount: 1 }))).toBe(true);
+  });
+});
+
+describe('getAttentionCount', () => {
+  it('counts Awaiting user however long ago the last Event was', () => {
+    state.view = 'list';
+    state.sessions.clear();
+    state.sessions.set(
+      'a',
+      session({
+        id: 'a',
+        isActive: false,
+        status: 'waiting',
+        needsAttention: true,
+      }),
+    );
+    state.sessions.set(
+      'old',
+      session({ id: 'old', isActive: false, errorCount: 3 }),
+    );
+    expect(getAttentionCount()).toBe(1);
   });
 });

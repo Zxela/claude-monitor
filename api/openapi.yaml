@@ -1111,7 +1111,9 @@ components:
           example: "2026-03-25T14:05:00Z"
         isActive:
           type: boolean
-          description: True when lastActive is within the last 30 seconds.
+          description: >
+            True when the session is doing work (an event within the last 30
+            seconds and not Awaiting user), or is a parent with active children.
           example: true
         startedAt:
           type: string
@@ -1121,8 +1123,10 @@ components:
         status:
           type: string
           description: >
-            Current session status. Set to "idle" automatically when isActive
-            becomes false. Parents with active children show "waiting".
+            Current session status. "waiting" with isActive false is Awaiting
+            user: a top-level session whose turn ended, until a reply or 4 hours
+            of silence. Parents with active children also show "waiting".
+            Otherwise "idle" whenever isActive is false.
           enum: [idle, thinking, tool_use, waiting]
           example: "thinking"
         needsAttention:
@@ -1217,7 +1221,7 @@ components:
       properties:
         active:
           type: array
-          description: Sessions with isActive=true (lastActive within 30 seconds).
+          description: Sessions with isActive=true.
           items:
             $ref: "#/components/schemas/Session"
         lastHour:

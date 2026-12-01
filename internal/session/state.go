@@ -1,6 +1,10 @@
 package session
 
-import "time"
+import (
+	"time"
+
+	"github.com/zxela/claude-monitor/internal/transcript"
+)
 
 // Session status values. StatusWaiting covers both Awaiting user and a Parent
 // session kept active by its Child sessions.
@@ -15,6 +19,8 @@ const (
 	activeThreshold = 30 * time.Second
 	// Subagents emit end_turn and then stop writing.
 	subagentWaitingThreshold = 5 * time.Second
+	// A Session silent this long is Abandoned (ADR 0001).
+	abandonedThreshold = 4 * time.Hour
 )
 
 // Turn is what one Event says about its Session's turn.
@@ -46,9 +52,17 @@ func (s *Session) LastTurn() string { return s.turn }
 // SetLastTurn restores a status saved from LastTurn.
 func (s *Session) SetLastTurn(status string) { s.turn = status }
 
+// awaitingUser reports whether a Top-level session's last turn ended and
+// nobody has replied, short of it being Abandoned at now.
+func (s *Session) awaitingUser(now time.Time) bool {
+	topLevel := s.ParentID == "" && (s.AgentKind == "" || s.AgentKind == transcript.KindTopLevel)
+	return topLevel && s.turn == StatusWaiting && now.Sub(s.LastActive) < abandonedThreshold
+}
+
 // derive sets Status, IsActive and NeedsAttention from the last turn, the
 // Child sessions' activity and now, and zeroes CostRate once the Session's
-// own Events go quiet. It reports whether the Session's own Events are recent.
+// own Events go quiet or it is Awaiting user. It reports whether the
+// Session's own Events are recent.
 func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	threshold := activeThreshold
 	if s.ParentID != "" && s.turn == StatusWaiting {
@@ -59,6 +73,11 @@ func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	s.Status = s.turn
 	if !self {
 		s.Status = StatusIdle
+		s.CostRate = 0
+	}
+	if s.awaitingUser(now) {
+		s.IsActive = false
+		s.Status = StatusWaiting
 		s.CostRate = 0
 	}
 	if s.Status == StatusIdle && childActive() {
@@ -82,10 +101,14 @@ func (s *Store) deriveLocked(sess *Session, now time.Time) (self bool) {
 }
 
 // settleLocked derives the stored sess in place. A last turn that has gone
-// quiet is forgotten, so a later Event that is not a turn leaves the Session
-// idle. Caller holds s.mu for writing.
+// quiet is forgotten, unless the Session is Awaiting user, so a later Event
+// that is not a turn leaves the Session idle. Caller holds s.mu for writing.
 func (s *Store) settleLocked(sess *Session, now time.Time) {
-	if !s.deriveLocked(sess, now) {
+	self := s.deriveLocked(sess, now)
+	if sess.awaitingUser(now) {
+		return
+	}
+	if !self {
 		sess.turn = StatusIdle
 		return
 	}
