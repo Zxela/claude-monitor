@@ -198,8 +198,8 @@ func (p *Pipeline) applyEnd(id string, at time.Time) (*session.Session, error) {
 	p.procMu.Lock()
 	defer p.procMu.Unlock()
 
-	sess, live := p.sessions.Get(id)
-	if live {
+	var sess *session.Session
+	if _, live := p.sessions.Get(id); live {
 		p.sessions.Upsert(id, func(s *session.Session) { s.SetRecordedEnd(at) })
 		sess, _ = p.sessions.Get(id)
 		p.bufMu.Lock()
