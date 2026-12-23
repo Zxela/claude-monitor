@@ -26,9 +26,11 @@ const (
 	maxMetaCache  = 500
 	// Events held for retry after PersistBatch fails.
 	maxRetainedEvents = 10 * maxBatchSize
+	abandonedInterval = time.Minute
 )
 
-// BroadcastFunc is called for each processed event. It receives the event,
+// BroadcastFunc is called for each processed event, and with a nil event when a
+// Session changes without one. It receives the event,
 // session, whether this is a new session, and whether the full event detail
 // should be sent (vs session-update-only).
 type BroadcastFunc func(event *parser.Event, sess *session.Session, isNew bool, sendDetail bool)
@@ -46,6 +48,10 @@ type Pipeline struct {
 	db        *store.DB
 	resolver  *repo.Resolver
 	broadcast BroadcastFunc
+
+	// procMu serializes everything that applies, restores or broadcasts a
+	// Session, so an end can't interleave with an Event. Taken before flushMu.
+	procMu sync.Mutex
 
 	metaMu    sync.Mutex
 	metaCache map[string]*agentMeta
@@ -106,6 +112,8 @@ func (p *Pipeline) Stop() {
 // instead of replayed. It returns the IDs it restored. Dedup state is loaded
 // lazily by Process when a restored session receives its next line.
 func (p *Pipeline) Restore(ids []string) map[string]bool {
+	p.procMu.Lock()
+	defer p.procMu.Unlock()
 	rows, err := p.db.RestoreSessions(ids)
 	if err != nil {
 		log.Printf("restore sessions: %v (re-reading their files instead)", err)
@@ -175,8 +183,62 @@ func (p *Pipeline) resolvePendingLinks() {
 	}
 }
 
+// EndSession records that Claude Code reported a Session finished at at, saves
+// it and broadcasts the Session. It reports false for an unknown ID.
+func (p *Pipeline) EndSession(id string, at time.Time) (bool, error) {
+	sess, err := p.applyEnd(id, at)
+	if err != nil || sess == nil {
+		return false, err
+	}
+	p.flush()
+	return true, nil
+}
+
+func (p *Pipeline) applyEnd(id string, at time.Time) (*session.Session, error) {
+	p.procMu.Lock()
+	defer p.procMu.Unlock()
+
+	sess, live := p.sessions.Get(id)
+	if live {
+		p.sessions.Upsert(id, func(s *session.Session) { s.SetRecordedEnd(at) })
+		sess, _ = p.sessions.Get(id)
+		p.bufMu.Lock()
+		p.dirty[id] = true
+		p.bufMu.Unlock()
+	} else {
+		if found, err := p.db.RecordSessionEnd(id, at); err != nil || !found {
+			return nil, err
+		}
+		row, err := p.db.GetSession(id)
+		if err != nil || row == nil {
+			return nil, err
+		}
+		sess = row.ToSession()
+	}
+	if p.broadcast != nil {
+		p.broadcast(nil, sess, false, false)
+	}
+	return sess, nil
+}
+
+// broadcastAbandoned sends the Sessions that became Abandoned after prev: no
+// Event announces it, so an open dashboard would keep them Awaiting user.
+func (p *Pipeline) broadcastAbandoned(prev time.Time) {
+	if p.broadcast == nil {
+		return
+	}
+	p.procMu.Lock()
+	defer p.procMu.Unlock()
+	for _, sess := range p.sessions.AbandonedSince(prev) {
+		p.broadcast(nil, sess, false, false)
+	}
+}
+
 // Process handles a single watcher event through the full pipeline.
 func (p *Pipeline) Process(ev watcher.Event) {
+	p.procMu.Lock()
+	defer p.procMu.Unlock()
+
 	// Stage 1: Parse
 	event, err := parser.ParseLine(ev.Line)
 	if err != nil {
@@ -276,6 +338,9 @@ func (p *Pipeline) Process(ev watcher.Event) {
 					s.AgentKind = dbSess.AgentKind
 					s.AITitle = dbSess.AITitle
 					s.PRLinks = dbSess.PRLinks
+					if isNew {
+						s.SetRecordedEnd(dbSess.ToSession().RecordedEnd())
+					}
 					// A restored session already holds the full row, with exact times.
 					if isNew && event.IsSessionMetadata() {
 						// A metadata line sets nothing else, and Docker sources start at
@@ -465,10 +530,17 @@ func (p *Pipeline) flushLoop() {
 	defer p.wg.Done()
 	ticker := time.NewTicker(flushInterval)
 	defer ticker.Stop()
+	abandoned := time.NewTicker(abandonedInterval)
+	defer abandoned.Stop()
+	checked := time.Now()
 	for {
 		select {
 		case <-p.stopCh:
 			return
+		case <-abandoned.C:
+			prev := checked
+			checked = time.Now()
+			p.broadcastAbandoned(prev)
 		case <-ticker.C:
 			p.flush()
 		}
@@ -789,6 +861,10 @@ func (p *Pipeline) applyStatusUpdate(s *session.Session, msg *parser.Event, ev w
 		s.LastActive = msg.Timestamp
 		if s.StartedAt.IsZero() || msg.Timestamp.Before(s.StartedAt) {
 			s.StartedAt = msg.Timestamp
+		}
+		// An Event with no timestamp can't be shown to be newer than the end.
+		if msg.Timestamp.After(s.RecordedEnd()) {
+			s.SetRecordedEnd(time.Time{})
 		}
 	} else if !ev.Bootstrap {
 		s.LastActive = time.Now()

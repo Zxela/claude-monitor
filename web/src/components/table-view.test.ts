@@ -48,4 +48,35 @@ describe('table view', () => {
       mount.querySelector('tbody tr')?.getAttribute('data-session-id'),
     ).toBe(s.id);
   });
+
+  it.each(['ended', 'abandoned'] as const)('labels an %s Session', (status) => {
+    const s = {
+      id: status,
+      totalCost: 0,
+      inputTokens: 0,
+      outputTokens: 0,
+      messageCount: 0,
+      lastActive: '2024-01-01T00:00:00Z',
+      isActive: false,
+      startedAt: '2024-01-01T00:00:00Z',
+      status,
+      errorCount: 0,
+    } as Session;
+    const mount = document.createElement('div');
+    render(mount);
+    update({
+      view: 'table',
+      grouped: {
+        active: [],
+        lastHour: [s],
+        today: [],
+        yesterday: [],
+        thisWeek: [],
+        older: [],
+      },
+    });
+    expect(mount.querySelectorAll('tbody td')[1].textContent).toBe(
+      status.toUpperCase(),
+    );
+  });
 });

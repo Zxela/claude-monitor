@@ -2716,8 +2716,8 @@ func TestSessionRowToSession(t *testing.T) {
 	if s.IsActive {
 		t.Error("IsActive should default to false")
 	}
-	if s.Status != "idle" {
-		t.Errorf("Status: got %q, want idle", s.Status)
+	if s.Status != "abandoned" {
+		t.Errorf("Status: got %q, want abandoned", s.Status)
 	}
 	if s.Version != "1.0.0" {
 		t.Errorf("Version: got %q, want 1.0.0", s.Version)

@@ -1195,3 +1195,20 @@ func TestAwaitingUserStatus_RenamesWaiting(t *testing.T) {
 		}
 	}
 }
+
+func TestRecordedEnd_UpDown(t *testing.T) {
+	db := openTestDB(t)
+	if _, err := RunUp(db); err != nil {
+		t.Fatalf("RunUp: %v", err)
+	}
+	if !columnExists(t, db, "sessions", "recorded_end_at") {
+		t.Fatal("sessions.recorded_end_at missing")
+	}
+	rollDownTo(t, db, "session_recorded_end")
+	if columnExists(t, db, "sessions", "recorded_end_at") {
+		t.Error("sessions.recorded_end_at still present after rollback")
+	}
+	if _, err := RunUp(db); err != nil {
+		t.Fatalf("re-RunUp: %v", err)
+	}
+}

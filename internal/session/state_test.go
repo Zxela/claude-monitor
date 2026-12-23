@@ -228,9 +228,9 @@ func TestState_AwaitingUserIsAbandonedAfterHours(t *testing.T) {
 		t.Errorf("just before the timeout = %+v, want awaiting user", got)
 	}
 	c.advance(time.Second)
-	idle := state{false, false, StatusIdle}
-	if got := stateOf(get(t, s, "a")); got != idle {
-		t.Errorf("at the timeout = %+v, want idle", got)
+	abandoned := state{false, false, "abandoned"}
+	if got := stateOf(get(t, s, "a")); got != abandoned {
+		t.Errorf("at the timeout = %+v, want abandoned", got)
 	}
 	s.Upsert("a", func(*Session) {})
 	if got := get(t, s, "a").LastTurn(); got != StatusIdle {
@@ -320,5 +320,72 @@ func TestState_CostRateDecaysAndReplacesAMessage(t *testing.T) {
 	event(s, c, "a", Turn{Role: "assistant"})
 	if got := get(t, s, "a").CostRate; got != 0 {
 		t.Errorf("CostRate once the Message left the window = %v, want 0", got)
+	}
+}
+
+func TestState_RecordedEndIsEnded(t *testing.T) {
+	t.Parallel()
+	ended := state{false, false, StatusEnded}
+	for name, turn := range map[string]Turn{
+		"awaiting user": {Role: "assistant", StopReason: "end_turn"},
+		"tool running":  {ToolName: "Bash"},
+	} {
+		t.Run(name, func(t *testing.T) {
+			s, c := clockedStore()
+			before := stateOf(event(s, c, "a", turn, func(sess *Session) {
+				sess.SetMessageCosts("m", MessageCosts{CostUSD: 1, At: c.now()})
+			}))
+			got := s.Upsert("a", func(sess *Session) { sess.SetRecordedEnd(c.now()) })
+			if stateOf(got) != ended || got.CostRate != 0 {
+				t.Errorf("Upsert = %+v cost rate %v, want %+v at 0", stateOf(got), got.CostRate, ended)
+			}
+			if got := stateOf(get(t, s, "a")); got != ended {
+				t.Errorf("Get = %+v, want %+v", got, ended)
+			}
+			if got := stateOf(s.Upsert("a", func(sess *Session) { sess.SetRecordedEnd(time.Time{}) })); got != before {
+				t.Errorf("once cleared = %+v, want %+v", got, before)
+			}
+
+			s.Upsert("a", func(sess *Session) { sess.SetRecordedEnd(c.now()) })
+			c.advance(abandonedThreshold)
+			if got := stateOf(allByID(s)["a"]); got != ended {
+				t.Errorf("after hours = %+v, want %+v", got, ended)
+			}
+		})
+	}
+}
+
+func TestState_AnySilentSessionIsAbandoned(t *testing.T) {
+	t.Parallel()
+	s, c := clockedStore()
+	event(s, c, "a", Turn{ToolName: "Bash"})
+	event(s, c, "kid", Turn{ToolName: "Bash"}, func(sess *Session) { sess.ParentID = "a" })
+	c.advance(abandonedThreshold - time.Second)
+	if got := stateOf(get(t, s, "a")); got != (state{false, false, StatusIdle}) {
+		t.Errorf("just before the timeout = %+v, want idle", got)
+	}
+	c.advance(time.Second)
+	for id, sess := range allByID(s) {
+		if got := stateOf(sess); got != (state{false, false, StatusAbandoned}) {
+			t.Errorf("%s at the timeout = %+v, want abandoned", id, got)
+		}
+	}
+	if got := stateOf(event(s, c, "a", Turn{Role: "user"})); got != (state{true, false, StatusThinking}) {
+		t.Errorf("after a new Event = %+v, want active thinking", got)
+	}
+}
+
+func TestState_EndedChildDoesNotKeepItsParentWaiting(t *testing.T) {
+	t.Parallel()
+	s, c := clockedStore()
+	event(s, c, "p", Turn{ToolName: "Task"}, func(sess *Session) { sess.Children = []string{"kid"} })
+	c.advance(time.Minute)
+	event(s, c, "kid", Turn{ToolName: "Bash"}, func(sess *Session) { sess.ParentID = "p" })
+	if got := get(t, s, "p").Status; got != StatusAwaitingChildren {
+		t.Fatalf("Status = %q, want awaiting_children", got)
+	}
+	s.Upsert("kid", func(sess *Session) { sess.SetRecordedEnd(c.now()) })
+	if got := stateOf(get(t, s, "p")); got != (state{false, false, StatusIdle}) {
+		t.Errorf("parent of an Ended Child session = %+v, want idle", got)
 	}
 }

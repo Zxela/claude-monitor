@@ -244,3 +244,34 @@ func TestStats_EmptyHistoryHasEmptyMaps(t *testing.T) {
 		t.Errorf("Stats on empty history = %+v", st)
 	}
 }
+
+func TestStoredSessions_ReportEndedAndAbandoned(t *testing.T) {
+	t.Parallel()
+	q, _, db := setup(t)
+	now := time.Now()
+	ended := &session.Session{ID: "ended", LastActive: now}
+	ended.SetLastTurn(session.StatusAwaitingUser)
+	ended.SetRecordedEnd(now)
+	save(t, db, ended,
+		&session.Session{ID: "recent", LastActive: now.Add(-time.Hour)},
+		&session.Session{ID: "silent", LastActive: now.Add(-5 * time.Hour)},
+	)
+	want := map[string]string{"ended": "ended", "recent": "idle", "silent": "abandoned"}
+
+	list, err := q.List(Filter{}, 50, 0)
+	if err != nil {
+		t.Fatal(err)
+	}
+	assertIDs(t, "List", list, "ended", "recent", "silent")
+	for _, s := range list {
+		one, err := q.Get(s.ID)
+		if err != nil {
+			t.Fatal(err)
+		}
+		for _, got := range []*session.Session{s, one} {
+			if got.Status != want[s.ID] || got.IsActive || got.NeedsAttention {
+				t.Errorf("%s = %q active %v attention %v, want %q and neither", s.ID, got.Status, got.IsActive, got.NeedsAttention, want[s.ID])
+			}
+		}
+	}
+}
