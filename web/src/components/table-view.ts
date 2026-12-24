@@ -50,17 +50,8 @@ export function render(mount: HTMLElement): void {
   renderTable();
 }
 
-function getAllSessions(): Session[] {
-  const g = state.grouped;
-  if (!g) return [];
-  return [
-    ...g.active,
-    ...g.lastHour,
-    ...g.today,
-    ...g.yesterday,
-    ...g.thisWeek,
-    ...g.older,
-  ].filter((s) => !s.parentId); // top-level only
+function getTopLevelSessions(): Session[] {
+  return [...state.sessions.values()].filter((s) => !s.parentId);
 }
 
 // Duration in seconds, measured startedAt -> lastActive (matching session cards
@@ -157,7 +148,7 @@ function renderTable(): void {
   tableEl.style.display = 'flex';
   tableEl.style.flexDirection = 'column';
 
-  const sessions = sortSessions(getAllSessions());
+  const sessions = sortSessions(getTopLevelSessions());
 
   // Every rebuild replaces the focused header or row, so find it again after.
   const focused = tableEl.contains(document.activeElement)
