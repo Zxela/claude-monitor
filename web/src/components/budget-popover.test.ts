@@ -60,7 +60,8 @@ describe('budget banner', () => {
     const { state } = await setup();
 
     expect(state.budgetThreshold).toBe(25);
-    expect(state.statsWindow).toBe('month');
+    expect(state.budgetWindow).toBe('month');
+    expect(state.statsWindow).toBe('today');
   });
 
   it('flags the cost and notifies once when spend reaches the budget', async () => {
@@ -68,12 +69,12 @@ describe('budget banner', () => {
     update({ budgetThreshold: 10 });
     expect(banner.classList.contains('hidden')).toBe(true);
 
-    update({ stats: stats({ totalCost: 12 }) });
+    update({ budgetSpend: 12 });
     expect(costEl.classList.contains('over-budget')).toBe(true);
     expect(banner.classList.contains('hidden')).toBe(false);
     expect(banner.textContent).toContain('Budget exceeded: $12 / $10');
 
-    update({ stats: stats({ totalCost: 13 }) });
+    update({ budgetSpend: 13 });
     expect(mocks.notify).toHaveBeenCalledTimes(1);
     expect(mocks.notify).toHaveBeenCalledWith(
       'budget',
@@ -84,7 +85,7 @@ describe('budget banner', () => {
 
   it('hides the banner on dismiss but keeps the cost flagged', async () => {
     const { update, costEl, banner, state } = await setup();
-    update({ budgetThreshold: 10, stats: stats({ totalCost: 12 }) });
+    update({ budgetThreshold: 10, budgetSpend: 12 });
 
     banner.querySelector('button')!.click();
 
@@ -92,26 +93,26 @@ describe('budget banner', () => {
     expect(banner.classList.contains('hidden')).toBe(true);
     expect(costEl.classList.contains('over-budget')).toBe(true);
 
-    update({ stats: stats({ totalCost: 14 }) });
+    update({ budgetSpend: 14 });
     expect(banner.classList.contains('hidden')).toBe(true);
     expect(mocks.notify).toHaveBeenCalledTimes(1);
   });
 
   it('clears the warning when spend drops below the budget, and notifies again next time', async () => {
     const { update, costEl, banner } = await setup();
-    update({ budgetThreshold: 10, stats: stats({ totalCost: 12 }) });
+    update({ budgetThreshold: 10, budgetSpend: 12 });
 
-    update({ stats: stats({ totalCost: 5 }) });
+    update({ budgetSpend: 5 });
     expect(costEl.classList.contains('over-budget')).toBe(false);
     expect(banner.classList.contains('hidden')).toBe(true);
 
-    update({ stats: stats({ totalCost: 11 }) });
+    update({ budgetSpend: 11 });
     expect(mocks.notify).toHaveBeenCalledTimes(2);
   });
 
   it('clears the warning when the budget is removed', async () => {
     const { update, costEl, banner } = await setup();
-    update({ budgetThreshold: 10, stats: stats({ totalCost: 12 }) });
+    update({ budgetThreshold: 10, budgetSpend: 12 });
 
     update({ budgetThreshold: null });
 
@@ -182,7 +183,7 @@ describe('budget popover panel', () => {
 
   it('shows budget progress coloured by how close spend is', async () => {
     const { gear, panel, update } = await setup();
-    update({ budgetThreshold: 100, stats: stats({ totalCost: 85 }) });
+    update({ budgetThreshold: 100, budgetSpend: 85 });
 
     gear.click();
 
@@ -195,22 +196,30 @@ describe('budget popover panel', () => {
 
   it('refreshes values every 5s while open and stops after closing', async () => {
     vi.useFakeTimers();
+    // A budget window other than today, so 'today' calls are the panel's own.
+    localStorage.setItem('budget-window', 'month');
+    const todayCalls = () =>
+      mocks.fetchStats.mock.calls.filter(([w]) => w === 'today').length;
     const { gear, panel, update } = await setup();
-    update({ budgetThreshold: 100, stats: stats({ totalCost: 10 }) });
+    update({ budgetThreshold: 100, budgetSpend: 10 });
     gear.click();
-    const callsAfterOpen = mocks.fetchStats.mock.calls.length;
+    const callsAfterOpen = todayCalls();
 
-    update({ stats: stats({ totalCost: 50 }) });
-    vi.advanceTimersByTime(5000);
+    update({ stats: stats({ costRate: 0.5 }) });
+    mocks.fetchStats.mockResolvedValue(stats({ totalCost: 50 }));
+    await vi.advanceTimersByTimeAsync(5000);
     expect(
       panel()!.querySelector<HTMLElement>('.burn-rate-budget-fill')!.style
         .width,
     ).toBe('50%');
-    expect(mocks.fetchStats.mock.calls.length).toBe(callsAfterOpen + 1);
+    expect(panel()!.querySelector('.burn-rate-value')!.textContent).toBe(
+      '$0.500/min',
+    );
+    expect(todayCalls()).toBe(callsAfterOpen + 1);
 
     document.body.click();
     vi.advanceTimersByTime(20000);
-    expect(mocks.fetchStats.mock.calls.length).toBe(callsAfterOpen + 1);
+    expect(todayCalls()).toBe(callsAfterOpen + 1);
   });
 });
 
@@ -267,7 +276,8 @@ describe('budget popover settings', () => {
     select.value = 'week';
     select.dispatchEvent(new Event('change'));
 
-    expect(state.statsWindow).toBe('week');
+    expect(state.budgetWindow).toBe('week');
+    expect(state.statsWindow).toBe('today');
     expect(localStorage.getItem('budget-window')).toBe('week');
   });
 

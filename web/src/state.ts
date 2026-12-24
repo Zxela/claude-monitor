@@ -28,6 +28,8 @@ export interface AppState {
   // Budget
   budgetThreshold: number | null;
   budgetDismissed: boolean;
+  budgetWindow: StatsWindow;
+  budgetSpend: number | null; // null until budgetWindow's spend has loaded
 
   // Render
   renderVersion: number; // bump to force re-renders
@@ -88,6 +90,8 @@ export const state: AppState = {
   replayPlaying: false,
   budgetThreshold: null,
   budgetDismissed: false,
+  budgetWindow: 'today',
+  budgetSpend: null,
   renderVersion: 0,
   focusedSessionId: null,
   updateVersion: null,
