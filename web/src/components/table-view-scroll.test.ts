@@ -22,26 +22,32 @@ const session = (id: string) =>
     taskDescription: '',
   }) as Session;
 
-const grouped = (n: number) => ({
-  active: [],
-  lastHour: Array.from({ length: n }, (_, i) => session(`s${i}`)),
-  today: [],
-  yesterday: [],
-  thisWeek: [],
-  older: [],
-});
+const loaded = (n: number) => {
+  const sessions = Array.from({ length: n }, (_, i) => session(`s${i}`));
+  return {
+    sessions: new Map(sessions.map((s) => [s.id, s])),
+    grouped: {
+      active: [],
+      lastHour: sessions,
+      today: [],
+      yesterday: [],
+      thisWeek: [],
+      older: [],
+    },
+  };
+};
 
 describe('table view re-render', () => {
   it('keeps the scroll position', () => {
     const mount = document.createElement('div');
     document.body.appendChild(mount);
-    update({ view: 'table', grouped: grouped(50) });
+    update({ view: 'table', ...loaded(50) });
     render(mount);
 
     const scroller = mount.querySelector<HTMLElement>('.table-scroll')!;
     scroller.scrollTop = 120;
     scroller.scrollLeft = 80;
-    update({ grouped: grouped(51) });
+    update(loaded(51));
 
     expect(mount.querySelectorAll('tbody tr').length).toBe(51);
     const next = mount.querySelector<HTMLElement>('.table-scroll')!;
@@ -55,7 +61,7 @@ describe('table view re-render', () => {
     vi.useFakeTimers();
     const mount = document.createElement('div');
     document.body.appendChild(mount);
-    update({ view: 'table', grouped: grouped(3) });
+    update({ view: 'table', ...loaded(3) });
     render(mount);
 
     const first = mount.querySelector('table');

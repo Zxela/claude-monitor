@@ -28,6 +28,7 @@ describe('table view', () => {
     document.body.appendChild(mount);
     update({
       view: 'table',
+      sessions: new Map([[s.id, s]]),
       grouped: {
         active: [],
         lastHour: [s],
@@ -66,6 +67,7 @@ describe('table view', () => {
     render(mount);
     update({
       view: 'table',
+      sessions: new Map([[s.id, s]]),
       grouped: {
         active: [],
         lastHour: [s],

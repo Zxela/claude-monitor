@@ -22,13 +22,16 @@ const session = (id: string, totalCost: number) =>
     taskDescription: '',
   }) as Session;
 
-const grouped = (sessions: Session[]) => ({
-  active: [],
-  lastHour: sessions,
-  today: [],
-  yesterday: [],
-  thisWeek: [],
-  older: [],
+const loaded = (sessions: Session[]) => ({
+  sessions: new Map(sessions.map((s) => [s.id, s])),
+  grouped: {
+    active: [],
+    lastHour: sessions,
+    today: [],
+    yesterday: [],
+    thisWeek: [],
+    older: [],
+  },
 });
 
 const key = (el: HTMLElement, k: string) => {
@@ -53,7 +56,7 @@ describe('table view keyboard', () => {
     document.body.appendChild(mount);
     update({
       view: 'table',
-      grouped: grouped([session('a', 1), session('b', 2)]),
+      ...loaded([session('a', 1), session('b', 2)]),
     });
     render(mount);
   });
@@ -76,7 +79,7 @@ describe('table view keyboard', () => {
   it('keeps a focused row focused across a re-render', () => {
     row('b').focus();
     expect(document.activeElement).toBe(row('b'));
-    update({ grouped: grouped([session('a', 1), session('b', 3)]) });
+    update(loaded([session('a', 1), session('b', 3)]));
     expect(document.activeElement).toBe(row('b'));
   });
 
@@ -84,7 +87,7 @@ describe('table view keyboard', () => {
     const scroller = () => mount.querySelector('table')!.parentElement!;
     row('b').focus();
     scroller().scrollTop = 120;
-    update({ grouped: grouped([session('a', 1), session('b', 4)]) });
+    update(loaded([session('a', 1), session('b', 4)]));
     expect(scroller().scrollTop).toBe(120);
     expect(document.activeElement).toBe(row('b'));
   });
