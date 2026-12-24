@@ -179,6 +179,26 @@ describe('session list grouping', () => {
     expect(groupLabels(mount)).toEqual(['LAST HOUR', 'TODAY']);
   });
 
+  it.each(['metaKey', 'ctrlKey', 'altKey'])(
+    'ignores the 1/2/3 keys while %s is held',
+    async (mod) => {
+      const { mount } = await setup(sessions());
+      const press = (key: string, init: KeyboardEventInit = {}) =>
+        document.dispatchEvent(new KeyboardEvent('keydown', { ...init, key }));
+      const isActive = (f: string) =>
+        filterBtn(mount, f).classList.contains('active');
+
+      press('3');
+      press('1', { [mod]: true });
+      expect(isActive('all')).toBe(true);
+      press('2', { [mod]: true });
+      expect(isActive('all')).toBe(true);
+      press('1');
+      press('3', { [mod]: true });
+      expect(isActive('active')).toBe(true);
+    },
+  );
+
   it('toggles a group open and closed from its header', async () => {
     const { mount } = await setup(sessions());
     const group = groupByLabel(mount, 'LAST HOUR')!;
