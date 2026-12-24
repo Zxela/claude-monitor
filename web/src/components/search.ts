@@ -9,6 +9,7 @@ let dropdown: HTMLElement | null = null;
 let input: HTMLInputElement | null = null;
 let activeIndex = -1;
 let debounceTimer: ReturnType<typeof setTimeout> | null = null;
+let searchSeq = 0;
 
 export function render(searchBoxEl: HTMLElement): void {
   dropdown = document.createElement('div');
@@ -44,17 +45,20 @@ export function render(searchBoxEl: HTMLElement): void {
 
 function onStateChange(_state: AppState, changed: Set<string>): void {
   if (changed.has('searchQuery')) {
+    if (debounceTimer) clearTimeout(debounceTimer);
+    const seq = ++searchSeq;
     if (state.searchQuery.length === 0) {
       hideDropdown();
+      update({ searchLoading: false });
       return;
     }
     showDropdown();
     update({ searchLoading: true });
 
-    if (debounceTimer) clearTimeout(debounceTimer);
     debounceTimer = setTimeout(async () => {
       try {
         const { results, meta } = await fetchSearchCombined(state.searchQuery);
+        if (seq !== searchSeq) return;
         update({
           searchResults: results,
           searchLoading: false,
@@ -62,6 +66,7 @@ function onStateChange(_state: AppState, changed: Set<string>): void {
           searchedFull: meta.searchedFull,
         });
       } catch (err) {
+        if (seq !== searchSeq) return;
         console.error('Search failed:', err);
         update({
           searchResults: [],
