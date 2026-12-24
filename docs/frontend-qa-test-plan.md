@@ -324,6 +324,7 @@ Test cases marked with `[LIVE]` require an active Claude Code session running du
 | 16.3 | Onboarding auto-dismiss | If not clicked, welcome tip auto-dismisses after 15 seconds | |
 | 16.4 | Budget settings persist | Set budget threshold -> refresh -> threshold still set (key: `budget`) | |
 | 16.5 | Update banner dismiss | Dismiss update banner -> persists for session only (sessionStorage `update-dismissed`). New tab -> banner reappears | |
+| 16.6 | Budget window persists separately | Set budget window to "This month" and the top bar to "WEEK" -> refresh -> each keeps its own value (key: `budget-window`) | |
 
 ---
 

@@ -29,6 +29,9 @@ let banner: HTMLElement | null = null;
 let costStatEl: HTMLElement | null = null;
 let rateStatEl: HTMLElement | null = null;
 let budgetNotificationSent = false;
+let budgetTimer: ReturnType<typeof setInterval> | null = null;
+let budgetSeq = 0;
+let budgetSettledSeq = 0;
 
 // Today's spend, fetched independently of the topbar window selector. PROJECTED
 // TODAY must extrapolate from today's actual spend, not whatever window the
@@ -39,6 +42,19 @@ function refreshTodayCost(): void {
   fetchStats('today')
     .then((s) => {
       todayCost = s.totalCost;
+    })
+    .catch(() => {});
+}
+
+function refreshBudgetSpend(): void {
+  // Drop responses for a previous budget window, or older than one applied.
+  const seq = ++budgetSeq;
+  const win = state.budgetWindow;
+  fetchStats(win)
+    .then((s) => {
+      if (win !== state.budgetWindow || seq < budgetSettledSeq) return;
+      budgetSettledSeq = seq;
+      update({ budgetSpend: s.totalCost });
     })
     .catch(() => {});
 }
@@ -87,7 +103,7 @@ export function render(
     'budget-window',
   ) as StatsWindow | null;
   if (savedWindow) {
-    update({ statsWindow: savedWindow });
+    update({ budgetWindow: savedWindow });
   }
 
   loadSettings();
@@ -120,16 +136,21 @@ export function render(
   document.addEventListener('click', () => closePanel());
 
   subscribe(onStateChange);
+
+  refreshBudgetSpend();
+  if (budgetTimer) clearInterval(budgetTimer);
+  budgetTimer = setInterval(refreshBudgetSpend, 5000);
 }
 
 function onStateChange(_state: AppState, changed: Set<string>): void {
   if (
-    changed.has('stats') ||
+    changed.has('budgetSpend') ||
     changed.has('budgetThreshold') ||
     changed.has('budgetDismissed')
   ) {
     checkBudget();
   }
+  if (changed.has('budgetSpend')) updateBudgetProgress();
 }
 
 function togglePanel(anchor: HTMLElement): void {
@@ -175,7 +196,6 @@ function renderPanelContent(): void {
 
   const rate = getCurrentRate();
   const tokenRate = getTokenRate();
-  const totalCost = state.stats?.totalCost ?? 0;
   // PROJECTED TODAY extrapolates from today's spend, not the windowed total.
   const projected = getProjectedDailyCost(todayCost);
   const samples = getSamples();
@@ -254,24 +274,17 @@ function renderPanelContent(): void {
 
   // Budget progress (only when threshold set)
   if (state.budgetThreshold) {
-    const budget = state.budgetThreshold;
-    const pct = Math.min(100, (totalCost / budget) * 100);
-    const depletionMin = getDepletionMinutes(budget, totalCost);
-    const barColor = pct >= 100 ? '#ff6b6b' : pct >= 80 ? '#ffa64a' : '#4ae68a';
-
     const budgetSection = document.createElement('div');
     budgetSection.className = 'burn-rate-budget';
     budgetSection.innerHTML = `
       <div class="burn-rate-budget-bar">
-        <div class="burn-rate-budget-fill" style="width:${pct}%;background:${barColor}"></div>
+        <div class="burn-rate-budget-fill"></div>
       </div>
-      <div class="burn-rate-budget-text">
-        <span>${pct.toFixed(0)}%</span>
-        <span>$${totalCost.toFixed(2)} / $${budget}</span>
-      </div>
-      ${depletionMin !== null ? `<div class="burn-rate-depletion">Depletes in ~${formatMinutes(depletionMin)} at current rate</div>` : ''}
+      <div class="burn-rate-budget-text"></div>
+      <div class="burn-rate-depletion"></div>
     `;
     panel.appendChild(budgetSection);
+    updateBudgetProgress();
   }
 
   // Settings toggle
@@ -292,10 +305,10 @@ function renderPanelContent(): void {
     <div class="burn-rate-budget-window">
       <label for="budget-window-select">Budget window</label>
       <select id="budget-window-select" class="budget-window-select">
-        <option value="today" ${state.statsWindow === 'today' ? 'selected' : ''}>Today</option>
-        <option value="week" ${state.statsWindow === 'week' ? 'selected' : ''}>This week</option>
-        <option value="month" ${state.statsWindow === 'month' ? 'selected' : ''}>This month</option>
-        <option value="all" ${state.statsWindow === 'all' ? 'selected' : ''}>All time</option>
+        <option value="today" ${state.budgetWindow === 'today' ? 'selected' : ''}>Today</option>
+        <option value="week" ${state.budgetWindow === 'week' ? 'selected' : ''}>This week</option>
+        <option value="month" ${state.budgetWindow === 'month' ? 'selected' : ''}>This month</option>
+        <option value="all" ${state.budgetWindow === 'all' ? 'selected' : ''}>All time</option>
       </select>
     </div>
     <input type="number" step="1" placeholder="Budget (USD)" value="${state.budgetThreshold ?? ''}" />
@@ -356,8 +369,9 @@ function renderPanelContent(): void {
     ?.addEventListener('change', (e) => {
       const win = (e.target as HTMLSelectElement).value as StatsWindow;
       localStorage.setItem('budget-window', win);
-      update({ statsWindow: win, budgetDismissed: false });
       budgetNotificationSent = false;
+      update({ budgetWindow: win, budgetSpend: null, budgetDismissed: false });
+      refreshBudgetSpend();
     });
 }
 
@@ -366,7 +380,6 @@ function updatePanelValues(): void {
 
   const rate = getCurrentRate();
   const tokenRate = getTokenRate();
-  const totalCost = state.stats?.totalCost ?? 0;
   // PROJECTED TODAY extrapolates from today's spend, not the windowed total.
   const projected = getProjectedDailyCost(todayCost);
   const samples = getSamples();
@@ -416,29 +429,33 @@ function updatePanelValues(): void {
     }
   }
 
-  // Update budget progress
-  if (state.budgetThreshold) {
-    const budget = state.budgetThreshold;
-    const pct = Math.min(100, (totalCost / budget) * 100);
-    const barColor = pct >= 100 ? '#ff6b6b' : pct >= 80 ? '#ffa64a' : '#4ae68a';
-    const depletionMin = getDepletionMinutes(budget, totalCost);
-    const fill = panel.querySelector(
-      '.burn-rate-budget-fill',
-    ) as HTMLElement | null;
-    if (fill) {
-      fill.style.width = `${pct}%`;
-      fill.style.background = barColor;
-    }
-    const budgetText = panel.querySelector('.burn-rate-budget-text');
-    if (budgetText)
-      budgetText.innerHTML = `<span>${pct.toFixed(0)}%</span><span>$${totalCost.toFixed(2)} / $${budget}</span>`;
-    const depletion = panel.querySelector('.burn-rate-depletion');
-    if (depletion)
-      depletion.textContent =
-        depletionMin !== null
-          ? `Depletes in ~${formatMinutes(depletionMin)} at current rate`
-          : '';
-  }
+  updateBudgetProgress();
+}
+
+function updateBudgetProgress(): void {
+  const section = panel?.querySelector<HTMLElement>('.burn-rate-budget');
+  const budget = state.budgetThreshold;
+  if (!section || !budget) return;
+
+  const spent = state.budgetSpend;
+  section.style.visibility = spent === null ? 'hidden' : '';
+  if (spent === null) return;
+
+  const pct = Math.min(100, (spent / budget) * 100);
+  const fill = section.querySelector<HTMLElement>('.burn-rate-budget-fill')!;
+  fill.style.width = `${pct}%`;
+  fill.style.background =
+    pct >= 100 ? '#ff6b6b' : pct >= 80 ? '#ffa64a' : '#4ae68a';
+  section.querySelector('.burn-rate-budget-text')!.innerHTML =
+    `<span>${pct.toFixed(0)}%</span> <span>$${spent.toFixed(2)} / $${budget}</span>`;
+
+  const depletionMin = getDepletionMinutes(budget, spent);
+  const depletion = section.querySelector<HTMLElement>('.burn-rate-depletion')!;
+  depletion.hidden = depletionMin === null;
+  depletion.textContent =
+    depletionMin !== null
+      ? `Depletes in ~${formatMinutes(depletionMin)} at current rate`
+      : '';
 }
 
 function drawSparkline(
@@ -502,17 +519,17 @@ function formatMinutes(min: number): string {
 function checkBudget(): void {
   if (!costStatEl || !banner) return;
 
+  const total = state.budgetSpend;
+
   // When the budget is cleared, run the same cleanup as the under-budget branch.
   // Returning early on a falsy threshold (the old guard) left the cost stat red
   // and the "Budget exceeded" banner stuck on screen after clearing the budget.
-  if (!state.budgetThreshold) {
+  if (!state.budgetThreshold || total === null) {
     costStatEl.classList.remove('over-budget');
     banner.className = 'budget-banner hidden';
     budgetNotificationSent = false;
     return;
   }
-
-  const total = state.stats?.totalCost ?? 0;
 
   if (total >= state.budgetThreshold) {
     costStatEl.classList.add('over-budget');
