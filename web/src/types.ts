@@ -25,7 +25,9 @@ export interface Session {
     | 'thinking'
     | 'tool_use'
     | 'awaiting_user'
-    | 'awaiting_children';
+    | 'awaiting_children'
+    | 'ended'
+    | 'abandoned';
   needsAttention: boolean;
   parentId?: string;
   children?: string[];

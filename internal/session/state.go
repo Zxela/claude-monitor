@@ -13,13 +13,15 @@ const (
 	StatusToolUse          = "tool_use"
 	StatusAwaitingUser     = "awaiting_user"
 	StatusAwaitingChildren = "awaiting_children"
+	StatusEnded            = "ended"
+	StatusAbandoned        = "abandoned"
 )
 
 const (
 	activeThreshold = 30 * time.Second
 	// Subagents emit end_turn and then stop writing.
 	subagentWaitingThreshold = 5 * time.Second
-	// A Session silent this long is Abandoned (ADR 0001).
+	// A Session silent this long with no recorded end is Abandoned (ADR 0001).
 	abandonedThreshold = 4 * time.Hour
 	// BurnRateWindow is how far back CostRate looks.
 	BurnRateWindow = 5 * time.Minute
@@ -97,6 +99,32 @@ func (s *Session) LastTurn() string { return s.turn }
 // SetLastTurn restores a status saved from LastTurn.
 func (s *Session) SetLastTurn(status string) { s.turn = status }
 
+// RecordedEnd reports when Claude Code reported the Session finished, or zero.
+func (s *Session) RecordedEnd() time.Time { return s.recordedEnd }
+
+// SetRecordedEnd records when the Session finished; the zero time clears it.
+func (s *Session) SetRecordedEnd(at time.Time) { s.recordedEnd = at }
+
+// over returns ended or abandoned if the Session is one of them at now, else "".
+func (s *Session) over(now time.Time) string {
+	switch {
+	case !s.recordedEnd.IsZero():
+		return StatusEnded
+	case now.Sub(s.LastActive) >= abandonedThreshold:
+		return StatusAbandoned
+	}
+	return ""
+}
+
+// DeriveStored sets the Status of a Session read from SQLite, which is never
+// active: ended, abandoned or idle.
+func (s *Session) DeriveStored(now time.Time) {
+	s.Status = StatusIdle
+	if over := s.over(now); over != "" {
+		s.Status = over
+	}
+}
+
 // awaitingUser reports whether a Top-level session's last turn ended and
 // nobody has replied, short of it being Abandoned at now.
 func (s *Session) awaitingUser(now time.Time) bool {
@@ -117,6 +145,12 @@ func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 	s.IsActive = self
 	s.Status = s.turn
 	s.CostRate = 0
+	if over := s.over(now); over != "" {
+		s.IsActive = false
+		s.NeedsAttention = false
+		s.Status = over
+		return self
+	}
 	if !self {
 		s.Status = StatusIdle
 	}
@@ -138,7 +172,7 @@ func (s *Session) derive(now time.Time, childActive func() bool) (self bool) {
 func (s *Store) deriveLocked(sess *Session, now time.Time) (self bool) {
 	return sess.derive(now, func() bool {
 		for _, id := range sess.Children {
-			if child, ok := s.sessions[id]; ok && now.Sub(child.LastActive) < activeThreshold {
+			if child, ok := s.sessions[id]; ok && child.recordedEnd.IsZero() && now.Sub(child.LastActive) < activeThreshold {
 				return true
 			}
 		}

@@ -91,6 +91,7 @@ func TestRestoreSessions_RoundTripsRuntimeState(t *testing.T) {
 		AgentKind: "subagent", AgentID: "child",
 	}
 	s.SetLastTurn("tool_use")
+	s.SetRecordedEnd(last.Add(time.Second))
 	pin := repo.Pin{ID: "github.com/x/y", Rank: 3, Toplevel: "/w", Inherited: true}
 	s.SetRepoPin(pin)
 	if err := db.FlushSessions([]*session.Session{s, {ID: "other"}}); err != nil {
@@ -111,6 +112,9 @@ func TestRestoreSessions_RoundTripsRuntimeState(t *testing.T) {
 	if r.LastTurn() != "tool_use" || r.ParentID != "parent" || r.TotalCost != 1.5 ||
 		r.EventCount != 3 || r.MessageCount != 2 || r.ErrorCount != 1 || r.AgentKind != "subagent" {
 		t.Errorf("restored %+v", r)
+	}
+	if !r.RecordedEnd().Equal(s.RecordedEnd()) {
+		t.Errorf("RecordedEnd = %v, want %v", r.RecordedEnd(), s.RecordedEnd())
 	}
 	if got := r.RepoPin(); got != pin {
 		t.Errorf("RepoPin = %+v, want %+v", got, pin)

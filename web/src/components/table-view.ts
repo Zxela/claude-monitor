@@ -7,7 +7,7 @@ import {
   escapeHtml,
   escapeAttr,
 } from '../utils';
-import { showsStatus } from '../attention';
+import { isOver, showsStatus } from '../attention';
 import '../styles/views.css';
 
 type SortKey =
@@ -211,9 +211,10 @@ function renderTable(): void {
             ? 'var(--yellow)'
             : 'var(--green)'
         : 'var(--text-dim)';
-      const statusLabel = showsStatus(s)
-        ? s.status.toUpperCase().replace('_', ' ')
-        : 'IDLE';
+      const statusLabel =
+        showsStatus(s) || isOver(s)
+          ? s.status.toUpperCase().replace('_', ' ')
+          : 'IDLE';
       const isSelected = state.selectedSessionId === s.id;
 
       return `<tr data-session-id="${escapeAttr(s.id)}" style="cursor:pointer;background:${isSelected ? 'var(--bg-hover)' : 'transparent'};border-left:${isSelected ? '2px solid var(--cyan)' : '2px solid transparent'}">

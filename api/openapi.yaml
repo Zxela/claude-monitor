@@ -31,6 +31,8 @@ tags:
     description: Health and version checks
   - name: sessions
     description: Session data (live and persisted)
+  - name: hooks
+    description: Signals from Claude Code hooks
   - name: events
     description: Parsed JSONL events for a session
   - name: replay
@@ -340,6 +342,48 @@ paths:
             application/json:
               schema:
                 $ref: "#/components/schemas/ReplayManifest"
+        "500":
+          $ref: "#/components/responses/InternalError"
+
+  /api/hooks/session-end:
+    post:
+      tags: [hooks]
+      summary: Record that a session ended
+      description: >
+        Takes the JSON payload Claude Code passes a SessionEnd hook. Marks the
+        session "ended" and broadcasts a `session_update`; its last event
+        timestamp is unchanged. `claude-monitor hook install` writes a script
+        that sends it.
+      operationId: recordSessionEnd
+      requestBody:
+        required: true
+        content:
+          application/json:
+            schema:
+              type: object
+              required: [session_id]
+              properties:
+                session_id:
+                  type: string
+                  description: Session that ended. Other payload fields are ignored.
+                  example: "abc123def456"
+      responses:
+        "200":
+          description: End recorded
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/OkResponse"
+        "400":
+          $ref: "#/components/responses/BadRequest"
+        "404":
+          $ref: "#/components/responses/NotFound"
+        "415":
+          description: Content-Type is not application/json
+          content:
+            application/json:
+              schema:
+                $ref: "#/components/schemas/ErrorResponse"
         "500":
           $ref: "#/components/responses/InternalError"
 
@@ -1126,9 +1170,14 @@ components:
             Current session status. "awaiting_user" is a session whose turn
             ended; a top-level one keeps it with isActive false until a reply
             or 4 hours of silence. "awaiting_children" is a parent doing no work
-            itself while its children run. Otherwise "idle" whenever isActive
-            is false.
-          enum: [idle, thinking, tool_use, awaiting_user, awaiting_children]
+            itself while its children run. "ended" is a session Claude Code's
+            SessionEnd hook reported as finished, until a newer event arrives.
+            "abandoned" is a session with no reported end and no event for 4
+            hours. Both always have isActive and
+            needsAttention false. Otherwise "idle" whenever isActive is false.
+            Sessions served from SQLite are only ever "ended", "abandoned" or
+            "idle".
+          enum: [idle, thinking, tool_use, awaiting_user, awaiting_children, ended, abandoned]
           example: "thinking"
         needsAttention:
           type: boolean

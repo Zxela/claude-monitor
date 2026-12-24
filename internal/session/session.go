@@ -43,7 +43,7 @@ type Session struct {
 	LastActive          time.Time               `json:"lastActive"`
 	IsActive            bool                    `json:"isActive"` // derived in state.go, as are Status and NeedsAttention
 	StartedAt           time.Time               `json:"startedAt"`
-	Status              string                  `json:"status"` // idle, thinking, tool_use, awaiting_user, awaiting_children
+	Status              string                  `json:"status"` // idle, thinking, tool_use, awaiting_user, awaiting_children, ended, abandoned
 	seenMessageCosts    map[string]MessageCosts `json:"-"`      // last cost/tokens per Message; never evicted, since a dropped entry would re-add that Message's full cost
 	seenRows            map[string]struct{}     `json:"-"`      // dedup keys of event rows already counted; never reset
 	recentCosts         map[string]recentCost   `json:"-"`      // per-Message cost within BurnRateWindow of the newest one
@@ -62,6 +62,7 @@ type Session struct {
 	AgentKind           string                  `json:"agentKind,omitempty"`  // session | subagent | workflow_agent
 	NeedsAttention      bool                    `json:"needsAttention"`       // Status is awaiting_user; the client adds unseen errors
 	turn                string                  `json:"-"`                    // status the last turn left; input to Status
+	recordedEnd         time.Time               `json:"-"`                    // when the SessionEnd hook reported the end; zero when not Ended
 	SourceFile          string                  `json:"-"`                    // JSONL file path currently providing events (not serialized)
 	repoSourceRank      int                     `json:"-"`                    // repo.Pin.Rank; see RepoPin
 	repoToplevel        string                  `json:"-"`                    // repo.Pin.Toplevel
@@ -218,6 +219,21 @@ func (s *Store) snapshotLocked(sess *Session, now time.Time) *Session {
 	s.deriveLocked(&cp, now)
 	cp.recentCosts = nil
 	return &cp
+}
+
+// AbandonedSince returns snapshots of the Sessions that became Abandoned after prev.
+func (s *Store) AbandonedSince(prev time.Time) []*Session {
+	s.mu.RLock()
+	defer s.mu.RUnlock()
+
+	now := s.now()
+	var out []*Session
+	for _, sess := range s.sessions {
+		if sess.over(now) == StatusAbandoned && sess.over(prev) == "" {
+			out = append(out, s.snapshotLocked(sess, now))
+		}
+	}
+	return out
 }
 
 // LinkChild records that childID is a subagent of parentID.

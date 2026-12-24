@@ -135,7 +135,7 @@ Install a Claude Code hook to start claude-monitor automatically when you open a
 claude-monitor hook install
 ```
 
-This installs a `SessionStart` hook script and prints the JSON snippet to add to your `~/.claude/settings.json`. Once configured, claude-monitor starts in the background whenever you use Claude Code.
+This installs `SessionStart` and `SessionEnd` hook scripts and prints the JSON snippet to add to your `~/.claude/settings.json`. Once configured, claude-monitor starts in the background whenever you use Claude Code, and sessions you close show as ended. Without the `SessionEnd` hook, a session shows as abandoned after 4 hours of silence. If you installed the hook before `SessionEnd` was added, run the command again and add the new entry.
 
 ### Data Storage
 
@@ -147,7 +147,7 @@ Session history is persisted to a SQLite database at `~/.claude-monitor/history.
 
 - **Live session tracking** via fsnotify + polling of `.claude/projects/` JSONL files
 - **Model-specific pricing** for Opus ($5/$25), Sonnet ($3/$15), Haiku ($1/$5), loaded from SQLite and editable via the pricing API
-- **Real-time status** tracking: thinking, tool_use, waiting, idle
+- **Real-time status** tracking: thinking, tool_use, waiting, idle, ended, abandoned
 - **Docker auto-discovery** of `.claude` mounts in running containers
 - **Budget alerts** with configurable threshold and browser notifications
 

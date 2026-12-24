@@ -25,6 +25,13 @@ describe('needsAttention', () => {
   it('flags errors the viewer has not seen', () => {
     expect(needsAttention(session({ errorCount: 1 }))).toBe(true);
   });
+
+  it.each(['ended', 'abandoned'] as const)(
+    'never flags an %s Session, even with unseen errors',
+    (status) => {
+      expect(needsAttention(session({ status, errorCount: 1 }))).toBe(false);
+    },
+  );
 });
 
 describe('getAttentionCount', () => {

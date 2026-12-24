@@ -5,6 +5,7 @@ import { state, subscribe, update } from '../state';
 import { escapeHtml, sessionDisplayName } from '../utils';
 import { getLastTool } from '../tool-tracker';
 import {
+  isOver,
   needsAttention,
   acknowledgeAttention,
   showsStatus,
@@ -169,9 +170,10 @@ function renderSequence(wrapper: HTMLElement): void {
           ? 'tool-use'
           : 'active'
       : 'idle';
-    const statusText = showsStatus(sess)
-      ? sess.status.replace('_', ' ')
-      : 'done';
+    const statusText =
+      showsStatus(sess) || isOver(sess)
+        ? sess.status.replace('_', ' ')
+        : 'done';
     const attn = needsAttention(sess);
     const attnBadge = attn
       ? sess.status === 'awaiting_user'
@@ -596,9 +598,10 @@ function onMouseMove(e: MouseEvent): void {
 
   if (node) {
     const sess = node.session;
-    const statusText = showsStatus(sess)
-      ? sess.status.replace('_', ' ').toUpperCase()
-      : 'DONE';
+    const statusText =
+      showsStatus(sess) || isOver(sess)
+        ? sess.status.replace('_', ' ').toUpperCase()
+        : 'DONE';
     const statusClass =
       sess.status === 'awaiting_user'
         ? 'color:#ffa64a'

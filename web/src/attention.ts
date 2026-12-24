@@ -8,7 +8,12 @@ export function showsStatus(sess: Session): boolean {
   return sess.isActive || sess.status === 'awaiting_user';
 }
 
+export function isOver(sess: Session): boolean {
+  return sess.status === 'ended' || sess.status === 'abandoned';
+}
+
 export function needsAttention(sess: Session): boolean {
+  if (isOver(sess)) return false;
   if (sess.needsAttention) return true;
   const lastSeen = lastSeenErrors.get(sess.id) ?? 0;
   return sess.errorCount > lastSeen;
@@ -30,7 +35,7 @@ export function getAttentionCount(): number {
   if (state.view === 'graph') return 0; // already viewing, no badge needed
   let count = 0;
   for (const sess of state.sessions.values()) {
-    if (sess.needsAttention || (sess.isActive && needsAttention(sess))) count++;
+    if ((sess.needsAttention || sess.isActive) && needsAttention(sess)) count++;
   }
   return count;
 }

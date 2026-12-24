@@ -12,7 +12,7 @@ import {
   effectiveInputTokens,
 } from '../utils';
 import { getLastTool } from '../tool-tracker';
-import { showsStatus } from '../attention';
+import { isOver, showsStatus } from '../attention';
 
 /**
  * Filter map used by the "N err" badge to show only error entries in the feed.
@@ -80,7 +80,7 @@ export function renderExpanded(
       : session.status === 'tool_use'
         ? 'Status: using tool'
         : 'Status: active'
-    : 'Status: idle';
+    : `Status: ${isOver(session) ? session.status : 'idle'}`;
 
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');
@@ -189,7 +189,7 @@ export function renderCompact(
       : session.status === 'tool_use'
         ? 'Status: using tool'
         : 'Status: active'
-    : 'Status: idle';
+    : `Status: ${isOver(session) ? session.status : 'idle'}`;
 
   el.setAttribute('role', 'button');
   el.setAttribute('tabindex', '0');

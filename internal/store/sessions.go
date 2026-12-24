@@ -23,7 +23,7 @@ const sessionSelectCols = `id, COALESCE(repo_id,''), COALESCE(parent_id,''), COA
 	message_count, event_count, error_count,
 	COALESCE(version,''), COALESCE(entrypoint,''),
 	COALESCE(workflow_id,''), COALESCE(agent_id,''), COALESCE(agent_kind,''),
-	COALESCE(ai_title,''), COALESCE(pr_links,'')`
+	COALESCE(ai_title,''), COALESCE(pr_links,''), recorded_end_at`
 
 // SessionRow represents a session as stored in the database.
 type SessionRow struct {
@@ -52,6 +52,7 @@ type SessionRow struct {
 	AgentKind           string           `json:"agentKind,omitempty"`
 	AITitle             string           `json:"aiTitle,omitempty"`
 	PRLinks             []session.PRLink `json:"prLinks,omitempty"`
+	RecordedEndAt       string           `json:"-"` // when the SessionEnd hook reported the end; EndedAt is the last Event's time
 }
 
 // ToSession converts a SessionRow to a session.Session with default runtime fields.
@@ -81,7 +82,6 @@ func (r *SessionRow) ToSession() *session.Session {
 		AITitle:             r.AITitle,
 		PRLinks:             r.PRLinks,
 		IsActive:            false,
-		Status:              session.StatusIdle,
 		CostRate:            0,
 	}
 	if r.StartedAt != "" {
@@ -94,6 +94,10 @@ func (r *SessionRow) ToSession() *session.Session {
 			s.LastActive = t
 		}
 	}
+	if t, err := time.Parse(time.RFC3339Nano, r.RecordedEndAt); err == nil {
+		s.SetRecordedEnd(t)
+	}
+	s.DeriveStored(time.Now())
 	return s
 }
 
@@ -113,8 +117,9 @@ const sessionUpsertSQL = `INSERT INTO sessions
 	 started_at, ended_at, total_cost, input_tokens, output_tokens,
 	 cache_read_tokens, cache_creation_tokens, message_count, event_count, error_count,
 	 version, entrypoint, workflow_id, agent_id, agent_kind, ai_title, pr_links,
-	 status, last_active_exact, started_at_exact, repo_source_rank, repo_toplevel, repo_inherited)
-	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
+	 status, last_active_exact, started_at_exact, repo_source_rank, repo_toplevel, repo_inherited,
+	 recorded_end_at)
+	VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?, ?)
 	ON CONFLICT(id) DO UPDATE SET
 	 repo_id=excluded.repo_id,
 	 parent_id=excluded.parent_id,
@@ -145,7 +150,8 @@ const sessionUpsertSQL = `INSERT INTO sessions
 	 started_at_exact=excluded.started_at_exact,
 	 repo_source_rank=excluded.repo_source_rank,
 	 repo_toplevel=excluded.repo_toplevel,
-	 repo_inherited=excluded.repo_inherited`
+	 repo_inherited=excluded.repo_inherited,
+	 recorded_end_at=excluded.recorded_end_at`
 
 func sessionUpsertArgs(s *session.Session) []any {
 	// started_at/ended_at stay canonical UTC RFC3339 ("…Z") so window-boundary
@@ -172,7 +178,26 @@ func sessionUpsertArgs(s *session.Session) []any {
 		s.AITitle, encodePRLinks(s.PRLinks),
 		s.LastTurn(), lastActiveExact, startedAtExact,
 		pin.Rank, pin.Toplevel, pin.Inherited,
+		formatRecordedEnd(s.RecordedEnd()),
 	}
+}
+
+func formatRecordedEnd(at time.Time) string {
+	if at.IsZero() {
+		return ""
+	}
+	return at.UTC().Format(time.RFC3339Nano)
+}
+
+// RecordSessionEnd stores when a Session finished and reports whether id is a
+// stored Session.
+func (d *DB) RecordSessionEnd(id string, at time.Time) (bool, error) {
+	res, err := d.db.Exec(`UPDATE sessions SET recorded_end_at = ? WHERE id = ?`, formatRecordedEnd(at), id)
+	if err != nil {
+		return false, err
+	}
+	n, err := res.RowsAffected()
+	return n > 0, err
 }
 
 // FlushSessions upserts multiple sessions and their cwd->repo mappings in a single transaction.
@@ -528,7 +553,7 @@ func scanSessionRow(rows *sql.Rows, extra ...any) (SessionRow, error) {
 		&r.MessageCount, &r.EventCount, &r.ErrorCount,
 		&r.Version, &r.Entrypoint,
 		&r.WorkflowID, &r.AgentID, &r.AgentKind,
-		&r.AITitle, &prLinks,
+		&r.AITitle, &prLinks, &r.RecordedEndAt,
 	}, extra...)
 	if err := rows.Scan(dest...); err != nil {
 		return r, err

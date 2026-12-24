@@ -5,6 +5,7 @@ import (
 	"fmt"
 	"log"
 	"math"
+	"mime"
 	"net/http"
 	"net/url"
 	"strconv"
@@ -14,6 +15,7 @@ import (
 	"github.com/zxela/claude-monitor/api"
 	"github.com/zxela/claude-monitor/internal/hub"
 	"github.com/zxela/claude-monitor/internal/parser"
+	"github.com/zxela/claude-monitor/internal/pipeline"
 	"github.com/zxela/claude-monitor/internal/pricing"
 	"github.com/zxela/claude-monitor/internal/repo"
 	"github.com/zxela/claude-monitor/internal/session"
@@ -73,6 +75,41 @@ func handleSessionByID(queries *sessionquery.Queries) http.HandlerFunc {
 			return
 		}
 		writeJSON(w, sess)
+	}
+}
+
+// handleSessionEnd serves POST /api/hooks/session-end, which takes the payload
+// Claude Code passes a SessionEnd hook.
+func handleSessionEnd(pipe *pipeline.Pipeline) http.HandlerFunc {
+	return func(w http.ResponseWriter, r *http.Request) {
+		// Other types would let any web page send this without a CORS preflight.
+		if mt, _, err := mime.ParseMediaType(r.Header.Get("Content-Type")); err != nil || mt != "application/json" {
+			writeJSONError(w, "Content-Type must be application/json", http.StatusUnsupportedMediaType)
+			return
+		}
+		r.Body = http.MaxBytesReader(w, r.Body, 1<<20)
+		var body struct {
+			SessionID string `json:"session_id"`
+		}
+		if err := json.NewDecoder(r.Body).Decode(&body); err != nil {
+			writeJSONError(w, "invalid request body", http.StatusBadRequest)
+			return
+		}
+		if body.SessionID == "" {
+			writeJSONError(w, "session_id is required", http.StatusBadRequest)
+			return
+		}
+		found, err := pipe.EndSession(body.SessionID, time.Now())
+		if err != nil {
+			log.Printf("end session error: %v", err)
+			writeJSONError(w, "failed to record session end", http.StatusInternalServerError)
+			return
+		}
+		if !found {
+			writeJSONError(w, "session not found", http.StatusNotFound)
+			return
+		}
+		writeJSON(w, map[string]bool{"ok": true})
 	}
 }
 

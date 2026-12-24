@@ -201,7 +201,7 @@ func handleHook(args []string) {
 			log.Fatalf("cannot determine home directory: %v", err)
 		}
 
-		// Install the hook script
+		// Install the hook scripts
 		hookDir := filepath.Join(homeDir, ".claude-monitor", "hooks")
 		if err := os.MkdirAll(hookDir, 0o755); err != nil {
 			log.Fatalf("cannot create hooks directory: %v", err)
@@ -227,8 +227,22 @@ echo "claude-monitor started in background"
 			log.Fatalf("cannot write hook script: %v", err)
 		}
 
+		endScript := filepath.Join(hookDir, "session-end.sh")
+		// Claude Code gives SessionEnd hooks 1.5s by default.
+		endContent := `#!/bin/sh
+# Claude Code SessionEnd hook — tells claude-monitor the session is over.
+curl -s --max-time 1 -X POST -H 'Content-Type: application/json' --data-binary @- \
+  "http://127.0.0.1:${CLAUDE_MONITOR_PORT:-7700}/api/hooks/session-end" >/dev/null 2>&1
+exit 0
+`
+		if err := os.WriteFile(endScript, []byte(endContent), 0o755); err != nil {
+			log.Fatalf("cannot write hook script: %v", err)
+		}
+
 		// Print the settings.json snippet for the user
-		fmt.Println("Hook script installed to:", hookScript)
+		fmt.Println("Hook scripts installed to:")
+		fmt.Println(" ", hookScript)
+		fmt.Println(" ", endScript)
 		fmt.Println()
 		fmt.Println("Add this to your ~/.claude/settings.json (or .claude/settings.json):")
 		fmt.Println()
@@ -244,16 +258,26 @@ echo "claude-monitor started in background"
           }
         ]
       }
+    ],
+    "SessionEnd": [
+      {
+        "hooks": [
+          {
+            "type": "command",
+            "command": "%s"
+          }
+        ]
+      }
     ]
   }
 }
-`, hookScript)
+`, hookScript, endScript)
 		fmt.Println()
-		fmt.Println("claude-monitor will auto-start when you open Claude Code.")
+		fmt.Println("claude-monitor will auto-start when you open Claude Code, and mark sessions ended when they finish.")
 
 	default:
 		fmt.Fprintf(os.Stderr, "Usage: claude-monitor hook install\n")
-		fmt.Fprintf(os.Stderr, "\nInstalls a Claude Code hook that auto-starts claude-monitor on session start.\n")
+		fmt.Fprintf(os.Stderr, "\nInstalls Claude Code hooks that auto-start claude-monitor on session start and report when a session ends.\n")
 		os.Exit(1)
 	}
 }
@@ -680,6 +704,7 @@ Examples:
 	mux.HandleFunc("GET /ws", handleWs(h))
 	mux.HandleFunc("GET /api/sessions", handleSessions(queries))
 	mux.HandleFunc("GET /api/sessions/{id}", handleSessionByID(queries))
+	mux.HandleFunc("POST /api/hooks/session-end", handleSessionEnd(pipe))
 	mux.HandleFunc("GET /api/stats", handleStats(queries, fw))
 	mux.HandleFunc("GET /api/stats/trends", handleStatsTrends(historyDB))
 	mux.HandleFunc("GET /api/stats/tools", handleToolUsage(historyDB))
