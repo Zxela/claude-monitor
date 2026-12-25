@@ -143,6 +143,7 @@ export function render(container: HTMLElement): void {
   document.addEventListener(
     'keydown',
     (e) => {
+      if (e.metaKey || e.ctrlKey || e.altKey) return;
       if (e.key === '/' && document.activeElement !== searchInput) {
         e.preventDefault();
         searchInput!.focus();

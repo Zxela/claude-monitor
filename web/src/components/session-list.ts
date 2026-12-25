@@ -87,6 +87,7 @@ export function render(container: HTMLElement): void {
       (t instanceof HTMLElement && t.isContentEditable)
     )
       return;
+    if (e.metaKey || e.ctrlKey || e.altKey) return;
     if (e.key === '1') {
       activeFilter = 'active';
       showAllGroups.clear();

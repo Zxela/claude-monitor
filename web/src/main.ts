@@ -123,6 +123,7 @@ document.addEventListener('keydown', (e) => {
   }
   // A focused control already handled this key (e.g. Enter on a card or row).
   if (e.defaultPrevented) return;
+  if (e.metaKey || e.ctrlKey || e.altKey) return;
 
   switch (e.key) {
     case 'g':
