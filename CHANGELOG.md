@@ -1,5 +1,21 @@
 # Changelog
 
+## [3.10.0](https://github.com/Zxela/claude-monitor/compare/v3.9.3...v3.10.0) (2026-12-25)
+
+
+### Features
+
+* **session:** mark sessions ended from a SessionEnd hook, or abandoned after 4h ([#347](https://github.com/Zxela/claude-monitor/issues/347)) ([2b3ceea](https://github.com/Zxela/claude-monitor/commit/2b3ceea75673a41caa3659d5e764a148c38987fb))
+
+
+### Bug Fixes
+
+* **deps:** bump Go to 1.27.5 ([7bc1524](https://github.com/Zxela/claude-monitor/commit/7bc1524f6511f54ce05796c8c14eb529d0dba64f))
+* **web:** check the budget against its own period's spend ([#355](https://github.com/Zxela/claude-monitor/issues/355)) ([12aedce](https://github.com/Zxela/claude-monitor/commit/12aedce7893ed837644c8ed78a09bd86fe5d2e9a)), refs [#351](https://github.com/Zxela/claude-monitor/issues/351)
+* **web:** ignore app shortcuts while Cmd, Ctrl or Alt is held ([#357](https://github.com/Zxela/claude-monitor/issues/357)) ([a5cd86f](https://github.com/Zxela/claude-monitor/commit/a5cd86f0a23e59cbd20c70756ff22b4f48a9cf25))
+* **web:** ignore outdated and cleared searches ([#356](https://github.com/Zxela/claude-monitor/issues/356)) ([5ecd30f](https://github.com/Zxela/claude-monitor/commit/5ecd30f5f2c324f616dbc11159d40f7aba4e9518))
+* **web:** show live session updates in table view ([#354](https://github.com/Zxela/claude-monitor/issues/354)) ([bd93d85](https://github.com/Zxela/claude-monitor/commit/bd93d854e03256303ff3ea80137b63a5b4789a0c)), refs [#350](https://github.com/Zxela/claude-monitor/issues/350)
+
 ## [3.9.3](https://github.com/Zxela/claude-monitor/compare/v3.9.2...v3.9.3) (2026-12-01)
 
 
